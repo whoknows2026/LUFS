@@ -1,0 +1,2195 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LUFS-Ampel">
+<meta name="theme-color" content="#08090c">
+<title>LUFS-Ampel · GP-200</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Chakra+Petch:wght@600;700&family=Yellowtail&display=swap" rel="stylesheet">
+<style id="cockpit">
+/* ===================================================================
+   LUFS-Ampel · Cockpit
+   VOICE  Boutique-Studiogerät, nachts auf der Bühne
+   IDEA   Frontplatte eines Rack-Geräts: ein großes Messinstrument + Steuerpult
+   LAYOUT Desktop: 3 Spalten auf einem Bildschirm (Anzeige · Steuerung · Übersicht)
+   =================================================================== */
+:root{
+  color-scheme:dark;
+  --bg:#05060a;--panel:#1a1310;--panel2:#231a16;--line:#332822;--line2:#42352e;
+  --ink:#f1f4f8;--mute:#a1948b;--dim:#6b5e55;
+  --red:#ff4a3d;--green:#22e27f;--blue:#4c8dff;--amber:#ffb627;--violet:#8b5cff;
+  --state:#50423a;--glow:#50423a;--r:18px;
+  --hdr:68px;
+}
+body[data-st=green]{--glow:var(--green)}body[data-st=red]{--glow:var(--red)}body[data-st=blue]{--glow:var(--blue)}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+body{margin:0;color:var(--ink);font:14.5px/1.45 "Inter Tight",system-ui,sans-serif;background:var(--bg);min-height:100vh;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.num{font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.big-num{font-family:"Chakra Petch","JetBrains Mono",monospace;font-variant-numeric:tabular-nums}
+/* Hintergrund: Aurora in Ampelfarbe + feines Raster + Rauschen */
+body::before{content:"";position:fixed;inset:-25vmax;z-index:-3;pointer-events:none;
+  background:radial-gradient(38vmax 30vmax at 18% 22%,color-mix(in srgb,var(--glow) 30%,transparent),transparent 70%),
+             radial-gradient(34vmax 26vmax at 88% 88%,color-mix(in srgb,var(--glow) 16%,transparent),transparent 70%),
+             radial-gradient(30vmax 24vmax at 85% 8%,#8b5cff22,transparent 70%);
+  transition:background .6s;animation:drift 22s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate3d(-4vmax,3vmax,0) scale(1.06)}}
+body::after{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;opacity:.5;
+  background-image:linear-gradient(#ffffff07 1px,transparent 1px),linear-gradient(90deg,#ffffff07 1px,transparent 1px);background-size:38px 38px;
+  mask-image:radial-gradient(ellipse at 50% 30%,#000 25%,transparent 80%)}
+
+/* Bedienelemente */
+label,.lab{display:block;font-size:11.5px;color:var(--mute);margin-bottom:5px;font-weight:600;letter-spacing:.02em}
+input,select{font:inherit;font-size:15px;color:var(--ink);background:#07090d;border:1px solid var(--line2);border-radius:10px;padding:8px 11px;min-height:40px;width:100%;box-shadow:0 2px 6px #0008 inset;transition:border-color .15s,box-shadow .15s}
+input[type=number]{font-family:"JetBrains Mono",monospace}
+input:focus,select:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px #4c8dff33,0 2px 6px #0008 inset}
+button{font:inherit;font-size:14.5px;font-weight:700;color:var(--ink);border:1px solid var(--line2);border-radius:11px;padding:8px 14px;min-height:40px;width:100%;cursor:pointer;touch-action:manipulation;
+  background:linear-gradient(180deg,#3b302a,#29201c);box-shadow:0 1px 0 #ffffff14 inset,0 4px 10px -4px #000;transition:transform .06s,filter .15s,box-shadow .15s}
+button:hover:not(:disabled){filter:brightness(1.18)}
+button:active:not(:disabled){transform:translateY(1px) scale(.99)}
+button:disabled{opacity:.38;cursor:not-allowed;filter:saturate(.4)}
+button.go{background:linear-gradient(180deg,#5cf5a4,#17c068);border-color:#7dffbb;color:#02200f;box-shadow:0 0 0 1px #0005,0 10px 30px -10px #22e27fdd,0 1px 0 #ffffff70 inset}
+button.stop{background:linear-gradient(180deg,#ff7a6f,#d9302a);border-color:#ff8f86;color:#fff;box-shadow:0 10px 30px -10px #ff4a3ddd,0 1px 0 #ffffff60 inset}
+button.pri{background:linear-gradient(180deg,#7aaeff,#3468e0);border-color:#8fbaff;color:#fff;box-shadow:0 10px 30px -10px #4c8dffdd,0 1px 0 #ffffff60 inset}
+button.mini{width:auto;min-height:32px;padding:4px 10px;font-size:12.5px;border-radius:9px}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.check{display:flex;align-items:center;gap:9px;font-size:13.5px;color:#c9d0d9;cursor:pointer;margin:0;font-weight:500;letter-spacing:0}
+.check input{width:18px;height:18px;min-height:0;accent-color:var(--green);box-shadow:none}
+.note{color:var(--mute);font-size:12.5px;margin:8px 0 0;line-height:1.45}
+.ok{color:var(--green)}.warn{color:var(--amber)}.err{color:#ff8f87}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+
+/* ---------- Kopfleiste ---------- */
+.top{position:sticky;top:0;z-index:20;height:var(--hdr);display:flex;align-items:center;gap:14px;padding:0 clamp(12px,1.6vw,24px);
+  background:linear-gradient(180deg,#120d0bf2,#120d0bd9);backdrop-filter:blur(14px);border-bottom:1px solid #2c221d;
+  box-shadow:0 1px 0 #ffffff08,0 20px 40px -30px #000}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--glow) 80%,#fff),transparent);opacity:.7;transition:background .4s}
+.brand{display:flex;align-items:center;gap:11px;margin-right:auto}
+.logo{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:radial-gradient(circle at 30% 25%,#40322b,#0b0d11);box-shadow:0 0 0 1px #473b34,0 0 26px -6px color-mix(in srgb,var(--glow) 70%,transparent)}
+.logo svg{width:38px;height:38px}
+.brand h1{margin:0;font-size:21px;font-weight:800;letter-spacing:-.02em;line-height:1;background:linear-gradient(90deg,#fff 30%,#9fb0c6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand h1 em{font-style:normal;font-size:10.5px;font-weight:800;letter-spacing:.1em;-webkit-text-fill-color:#b6a69a;margin-left:8px;padding:3px 7px;border:1px solid #473b34;border-radius:6px;vertical-align:3px}
+.brand p{margin:3px 0 0;color:var(--mute);font-size:12px}
+.chips{display:flex;gap:8px;align-items:center}
+.chip{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:#07090dcc;border:1px solid #342923;font-size:12.5px;color:var(--mute);white-space:nowrap}
+.chip b{color:var(--ink);font-weight:700}
+.led{width:8px;height:8px;border-radius:50%;background:#4c413a;flex:none}
+.led.on{background:var(--green);box-shadow:0 0 10px var(--green)}
+.led.clip{background:var(--red);box-shadow:0 0 12px var(--red)}
+.top #start{width:auto;min-width:150px;min-height:42px;font-size:15px}
+.livebtn{width:auto;min-height:42px;padding:0 18px 0 32px;border-radius:999px;position:relative;font-weight:800;
+  background:linear-gradient(180deg,#ff6a5f,#d42c25);border-color:#ff7f76;color:#fff;box-shadow:0 0 0 1px #0005,0 10px 28px -8px #ff4a3dcc}
+.livebtn::before{content:"";position:absolute;left:14px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:#fff;box-shadow:0 0 8px #fff;animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.35}}
+@media(max-width:1180px){.top .chip.hide-s{display:none}}
+@media(max-width:760px){.top{height:auto;flex-wrap:wrap;padding-block:10px;position:relative}.brand p{display:none}.chips{order:3;width:100%;overflow-x:auto}.top #start{min-width:0}}
+
+/* ---------- Cockpit-Raster ---------- */
+.cockpit{display:grid;gap:14px;padding:14px clamp(12px,1.6vw,24px) 16px;
+  grid-template-columns:minmax(0,1.32fr) minmax(0,1fr) minmax(0,.92fr);
+  height:calc(100vh - var(--hdr));min-height:660px}
+.col{display:flex;flex-direction:column;gap:14px;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#42352e transparent;padding-right:2px}
+@media(max-width:1640px){.cockpit{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,.55fr)}
+  .col1{grid-column:1;grid-row:1}.col2{grid-column:2;grid-row:1/3}.col3{grid-column:1;grid-row:2}
+  .col3 .tcard{min-height:0}}
+@media(max-width:1640px) and (max-height:820px){.cockpit{grid-template-rows:minmax(0,1fr) minmax(0,.5fr)}.disp{min-height:240px;padding:14px 16px 12px}.card{padding:11px 13px}.col{gap:10px}.cockpit{gap:10px;padding-top:10px;padding-bottom:10px}}
+@media(max-width:900px){.cockpit{grid-template-columns:minmax(0,1fr);grid-template-rows:none;height:auto}.col1,.col2,.col3{grid-column:1;grid-row:auto}.col{overflow:visible}}
+
+/* Karten: Glas, Gradient-Kante */
+.card{position:relative;border-radius:var(--r);padding:14px 16px;border:1px solid transparent;
+  background:linear-gradient(180deg,#221915f0,#17110ef0) padding-box,linear-gradient(155deg,#54443b,#261e1a 38%,#261e1a 72%,#41332b) border-box;
+  box-shadow:0 1px 0 #ffffff0c inset,0 24px 48px -32px #000}
+.card h2{margin:0 0 10px;font-size:12.5px;font-weight:800;letter-spacing:.06em;color:#b4bfcd;display:flex;align-items:center;gap:8px;text-transform:uppercase}
+.card h2::before{content:"";width:4px;height:15px;border-radius:2px;background:linear-gradient(180deg,var(--blue),var(--green));box-shadow:0 0 10px #4c8dff99}
+.card h2 .sp{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:600;color:var(--mute);font-size:12px}
+details.card>summary{list-style:none;cursor:pointer}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary h2{margin:0}
+details.card>summary h2::after{content:"›";margin-left:auto;font-size:20px;color:var(--mute);transition:transform .2s;letter-spacing:0}
+details.card[open]>summary h2::after{transform:rotate(90deg)}
+details.card[open]>summary{margin-bottom:12px}
+
+/* ---------- Hauptanzeige ---------- */
+.disp{position:relative;isolation:isolate;flex:1 1 auto;min-height:290px;border-radius:24px;padding:20px 22px 16px;display:grid;
+  grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto 1fr auto auto;column-gap:18px;overflow:hidden;
+  background:radial-gradient(120% 110% at 25% 0%,#261c17,#07090d 70%);--state:#50423a}
+.disp.red{--state:var(--red)}.disp.green{--state:var(--green)}.disp.blue{--state:var(--blue)}
+/* rotierender Leuchtrand */
+.disp::before{content:"";position:absolute;inset:-60%;z-index:-2;background:conic-gradient(from var(--a,0deg),transparent 0 62%,color-mix(in srgb,var(--state) 85%,#fff) 72%,transparent 82%);animation:spin 6s linear infinite;opacity:.9}
+.disp::after{content:"";position:absolute;inset:2px;z-index:-1;border-radius:22px;
+  background:radial-gradient(90% 80% at 30% 10%,color-mix(in srgb,var(--state) 22%,#18110d),#07090d 72%),
+             repeating-linear-gradient(0deg,#ffffff04 0 1px,transparent 1px 3px)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.disp:not(.red):not(.green):not(.blue)::before{opacity:.25;animation-duration:14s}
+.disp.red::before{animation-duration:2.2s}
+.dhead{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.state{font-size:clamp(28px,2.6vw,46px);font-weight:800;letter-spacing:-.02em;line-height:1;color:var(--ink);text-shadow:0 0 34px color-mix(in srgb,var(--state) 70%,transparent)}
+.disp.red .state{color:var(--red);animation:alarm .9s ease-in-out infinite}.disp.green .state{color:var(--green)}.disp.blue .state{color:var(--blue)}
+@keyframes alarm{50%{text-shadow:0 0 40px var(--red),0 0 4px #fff}}
+.unit{color:var(--mute);font-size:11.5px;text-align:right}
+.valrow{grid-column:1;grid-row:3;align-self:center;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.val{font-size:clamp(54px,min(6vw,12.5vh),128px);font-weight:600;line-height:.9;letter-spacing:-.03em;white-space:nowrap;
+  background:linear-gradient(180deg,#fff 25%,color-mix(in srgb,var(--state) 55%,#c9d3df));-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 28px color-mix(in srgb,var(--state) 45%,transparent))}
+.valrow>span{font-size:clamp(16px,1.4vw,22px);color:var(--mute);font-weight:700}
+.sub{grid-column:1;grid-row:4;color:#cfd6df;font-size:clamp(12.5px,.95vw,15px);align-self:start;margin-top:8px}
+.meter{position:relative;height:28px;padding:5px;border-radius:9px;background:linear-gradient(180deg,#030405,#0b0d11);box-shadow:0 1px 0 #ffffff0a,0 2px 6px #000 inset}
+.disp>.meter{grid-column:1/-1;grid-row:5;margin-top:14px}
+.meter .seg,.mark{display:none}
+.leds{position:absolute;inset:5px;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px}
+.leds i{border-radius:2px;background:var(--c);opacity:.13;transition:opacity .1s,box-shadow .1s}
+.leds i.on{opacity:1;box-shadow:0 0 10px var(--c),0 0 2px var(--c)}
+.leds i.tip{opacity:1;box-shadow:0 0 18px var(--c),0 0 4px #fff;filter:brightness(1.4)}
+.leds i.mid{outline:1px solid #ffffff45;outline-offset:1px}
+.ticks{grid-column:1/-1;grid-row:6;display:flex;justify-content:space-between;color:var(--dim);font-size:11px;margin-top:5px}
+.ticks span:nth-child(2){color:var(--mute)}
+/* VU-Meter (von Skript eingesetzt) */
+.vu{grid-column:2;grid-row:2/5;align-self:center;width:clamp(190px,13.5vw,270px);position:relative;filter:drop-shadow(0 18px 30px #000c)}
+.vu svg{display:block;width:100%;height:auto;font-family:"Inter Tight",sans-serif}
+.vu .vu-tint{fill:var(--state);opacity:.12;mix-blend-mode:multiply;transition:fill .3s}
+.vu.dim svg{filter:brightness(.55) saturate(.6)}
+.vu .vu-peak{fill:#3a1512;stroke:#000;transition:fill .1s}
+.vu .vu-peak.on{fill:#ff3b2f;filter:drop-shadow(0 0 6px #ff3b2f)}
+.vu::before{content:"";position:absolute;inset:8% 6% 22%;border-radius:50%;background:radial-gradient(#ffd98a66,transparent 70%);filter:blur(26px);z-index:-1}
+.vu.dim::before{opacity:.2}
+.vu-read{text-align:center;margin-top:8px;font-size:13px;color:#c7cdd6;letter-spacing:.04em}
+@media(max-width:1180px){.disp{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto}.valrow{grid-row:2}.sub{grid-row:3}.vu{grid-column:1;grid-row:4;justify-self:center;width:min(360px,90%);margin-top:12px}}
+
+/* Ziel-Leiste unter der Anzeige */
+.strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end}
+.strip .song{grid-column:1/-1}
+.song{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(150px,auto);gap:8px;align-items:center;padding:8px 10px;border-radius:12px;background:#07090d;border:1px solid var(--line)}
+.song b{display:block;font-size:15px;white-space:nowrap}
+.song .lab{margin:0;font-size:10.5px}
+.song button{width:auto;min-height:34px;font-size:12.5px;padding:4px 10px}
+@media(max-width:760px){.strip{grid-template-columns:repeat(3,minmax(0,1fr))}.song{grid-column:1/-1}}
+
+/* ---------- GP-200-Steuerung ---------- */
+.gphead{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.gphead #mcon{width:auto;flex:none}
+.preset{flex:1;min-width:0;padding:7px 12px;border-radius:12px;background:#07090d;border:1px solid var(--line)}
+.preset .lab{margin:0;font-size:10.5px}
+.preset b{display:block;font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pvwrap{display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 14px;align-items:center}
+.pvwrap>label{grid-column:1/-1;margin:0}
+.knob{position:relative;width:96px;margin:0}
+.knob svg{display:block;width:100%}
+.pvctl{display:grid;gap:8px}
+.stepper{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:6px}
+.stepper input{text-align:center;font-size:26px;font-weight:700;color:#fff;text-shadow:0 0 14px #4c8dff90;min-height:48px}
+.stepper button{font-size:22px;padding:0;min-height:48px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#auto{min-height:48px;font-size:16px}
+.solo{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:11px;background:#07090d;border:1px solid var(--line);font-size:13.5px}
+.solo .dot{flex:none;width:11px;height:11px;border-radius:50%;background:#4c413a}
+.solo.on{border-color:color-mix(in srgb,var(--amber) 60%,var(--line));background:color-mix(in srgb,var(--amber) 10%,#07090d);box-shadow:0 0 26px -8px var(--amber)}
+.solo.on .dot{background:var(--amber);box-shadow:0 0 12px var(--amber)}
+#soloInfo{font-weight:700;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#soloDiff{font-size:12.5px;white-space:nowrap}
+.tiny{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}
+.tiny button{width:auto}
+#pvPosInfo{margin:0;flex:1}
+
+/* ---------- Setliste: Assistent ---------- */
+.sl{display:flex;flex-direction:column;gap:10px}
+.sl.run{background:linear-gradient(180deg,#241a14f2,#18110df2) padding-box,conic-gradient(from var(--a2,0deg),#41332b,var(--green),#41332b 30%,#41332b 70%,var(--blue),#41332b) border-box;animation:spin2 4s linear infinite}
+@property --a2{syntax:'<angle>';inherits:false;initial-value:0deg}
+@keyframes spin2{to{--a2:360deg}}
+.stp{display:flex;align-items:center;gap:9px;font-size:13.5px;font-weight:700;color:#dfe5ec}
+.stp i{font-style:normal;flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:12px;font-weight:800;color:#06210f;background:var(--green);box-shadow:0 0 12px #22e27f88}
+.pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pick button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-height:46px;padding:7px 11px;text-align:left;font-size:13.5px}
+.pick button small{font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:500;color:var(--mute)}
+.pick button.sel{border-color:var(--green);background:linear-gradient(180deg,#183626,#0f2219);box-shadow:0 0 0 1px #22e27f55,0 0 24px -8px var(--green)}
+.pick button.sel small{color:#9be9bf}
+.slrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+#slStart{min-height:52px;font-size:16.5px}
+.runbox{border-radius:14px;padding:12px 14px;background:#06080c;border:1px solid var(--line);display:grid;gap:8px}
+.runtop{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+#slNow{font-size:17px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#slCount{font-size:12px;color:var(--mute);white-space:nowrap}
+.phase{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:11px;font-weight:800;font-size:15px;background:#1b1410;border:1px solid var(--line2);color:#cfd6df}
+.phase .pd{width:10px;height:10px;border-radius:50%;background:#706055;flex:none}
+.phase.play{background:linear-gradient(90deg,#123a24,#0e1a14);border-color:#22e27f88;color:#c6ffe0}.phase.play .pd{background:var(--green);box-shadow:0 0 12px var(--green);animation:pulse .8s infinite}
+.phase.meas{background:linear-gradient(90deg,#132443,#20140e);border-color:#4c8dff88;color:#d6e6ff}.phase.meas .pd{background:var(--blue);box-shadow:0 0 12px var(--blue);animation:pulse .5s infinite}
+.phase.wait{background:linear-gradient(90deg,#3a2a08,#1a140a);border-color:#ffb62799;color:#ffe2a8}.phase.wait .pd{background:var(--amber);box-shadow:0 0 12px var(--amber);animation:pulse 1s infinite}
+.phase.done{background:linear-gradient(90deg,#123a24,#0e1a14);border-color:#22e27f66;color:#c6ffe0}.phase.done .pd{background:var(--green)}
+.phase.stop{background:linear-gradient(90deg,#3e1411,#1b0d0c);border-color:#ff4a3d88;color:#ffd2cd}.phase.stop .pd{background:var(--red)}
+.prog{height:7px;border-radius:4px;background:#140f0c;border:1px solid var(--line);overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--blue),var(--green));box-shadow:0 0 14px #4c8dffaa;transition:width .4s}
+#amsg{margin:0;font-size:13px;line-height:1.45;color:#d3d9e1;min-height:2.9em}
+.btns{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px}.btns button{padding-inline:6px;white-space:nowrap;font-size:14px}
+#slNext:not(:disabled){background:linear-gradient(180deg,#ffd06b,#e3970c);border-color:#ffd88a;color:#231500;box-shadow:0 0 0 1px #0005,0 0 30px -6px var(--amber);animation:nudge 1.2s ease-in-out infinite}
+@keyframes nudge{50%{box-shadow:0 0 0 1px #0005,0 0 44px -2px var(--amber)}}
+.queue{display:flex;flex-wrap:wrap;gap:5px}
+.queue span{font:600 11.5px/1 "JetBrains Mono",monospace;padding:5px 7px;border-radius:7px;border:1px solid #372c26;color:#80746b;background:#0a0c10;white-space:nowrap}
+.queue span.ok{color:#7ff0b5;border-color:#22e27f55;background:#0e1d15}
+.queue span.wr{color:#ffcf73;border-color:#ffb62755;background:#1d160a}
+.queue span.now{color:#06210f;background:var(--green);border-color:var(--green);box-shadow:0 0 14px -2px var(--green)}
+.hint{font-size:12px;color:var(--mute)}
+.sl.run .stp,.sl.run .pick,.sl.run .slrow,.sl.run .slsave,.sl.run #slStart{display:none}
+.sl:not(.run) .runbox .btns{display:none}
+.sl{gap:9px}.card{padding:13px 15px}
+
+/* ---------- Übersicht ---------- */
+.tcard{display:flex;flex-direction:column;min-height:260px;flex:1 1 auto}
+.thead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.thead h2{margin:0}
+.thead .acts{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.tablewrap{overflow:auto;flex:1 1 auto;margin:0 -6px;scrollbar-width:thin;scrollbar-color:#42352e transparent}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{position:sticky;top:0;z-index:1;background:#1b1411;font-size:10.5px;color:var(--mute);font-weight:700;text-align:left;padding:7px 6px;border-bottom:1px solid var(--line2);white-space:nowrap;letter-spacing:.03em}
+td{padding:7px 6px;border-bottom:1px solid #29201b;white-space:nowrap}
+td:nth-child(2){max-width:130px;overflow:hidden;text-overflow:ellipsis}
+tbody tr:hover{background:#ffffff07}
+.r{text-align:right}
+.empty{color:var(--mute);white-space:normal;text-align:center;padding:22px 10px}
+.st{font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--line2);color:var(--mute)}
+.st-ok{color:var(--green);border-color:#22e27f66}
+.st-warn{color:var(--amber);border-color:#ffb62766}
+#recCount{font-weight:600;color:var(--mute);text-transform:none;letter-spacing:0}
+.tools{display:grid;gap:10px}
+
+/* iPhone/iPad-Modus */
+.ipadbar{grid-column:1/-1;align-items:center;gap:16px;justify-content:space-between;flex-wrap:wrap;padding:14px 16px;border-radius:16px;border:1px solid #2f5fd0;background:linear-gradient(90deg,#4c8dff26,#22e27f14)}
+.ipadbar b{display:block;font-size:16px}
+.ipadbar span{color:#c7cdd6;font-size:13.5px}
+.ipadbar button{width:auto;min-width:190px;min-height:52px;font-size:17px}
+body.nomidi .cockpit{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:none!important;height:auto}
+body.nomidi .col1{grid-row:auto!important;grid-column:1!important}
+body.nomidi .ipadbar{grid-row:1}
+body.nomidi .col{overflow:visible}
+.top{padding-top:env(safe-area-inset-top)}
+
+/* Live-Ansicht: Feinschliff (Grundlayout im Live-Block) */
+#live{background:#030405}
+.lv-state{text-shadow:0 0 40px color-mix(in srgb,var(--state) 70%,transparent)}
+#live.red .lv-state{animation:alarm .9s ease-in-out infinite}
+.lv-val{font-family:"Chakra Petch","JetBrains Mono",monospace;font-weight:600;background:linear-gradient(180deg,#fff 30%,color-mix(in srgb,var(--state,#888) 50%,#b9c3cf));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 40px color-mix(in srgb,var(--state,#000) 45%,transparent))}
+.lv-box{background:linear-gradient(180deg,#1d1714d9,#0b0d11d9);border-color:#342b26}
+.lv-name{background:linear-gradient(90deg,#fff,#c3ccd8);-webkit-background-clip:text;background-clip:text;color:transparent}
+</style>
+
+<style id="cockpit2">
+/* ================= Design-Stufe 2: „Flaggschiff“ ================= */
+/* Filmkorn über allem */
+html::after{content:"";position:fixed;inset:0;z-index:100;pointer-events:none;opacity:.07;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+body::before{background:
+  radial-gradient(34vmax 28vmax at 14% 20%,color-mix(in srgb,var(--glow) 38%,transparent),transparent 70%),
+  radial-gradient(30vmax 24vmax at 92% 92%,color-mix(in srgb,var(--glow) 20%,transparent),transparent 70%),
+  radial-gradient(26vmax 22vmax at 78% 6%,#8b5cff33,transparent 70%),
+  radial-gradient(22vmax 18vmax at 40% 100%,#00c2ff18,transparent 70%)}
+
+/* Icons in Überschriften */
+.ic{width:22px;height:22px;flex:none;padding:3px;border-radius:7px;fill:none;stroke:#fff;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;
+  background:linear-gradient(140deg,var(--blue),var(--violet));box-shadow:0 0 14px -2px #4c8dffaa,0 1px 0 #ffffff40 inset}
+.card h2::before{display:none}
+.card h2{font-size:12.5px;letter-spacing:.08em;color:#d6dde7}
+#slCard h2 .ic{background:linear-gradient(140deg,var(--green),#00b3a4);box-shadow:0 0 14px -2px #22e27faa}
+.tcard h2 .ic{background:linear-gradient(140deg,#ffb627,#ff6a3d);box-shadow:0 0 14px -2px #ffb627aa}
+
+/* Kopfleiste: Wortmarke mit Glanzlauf, Logo zeigt den Zustand */
+.brand h1{background:linear-gradient(100deg,#fff 0 40%,#bfe0ff 50%,#fff 60% 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;animation:sheen 6s ease-in-out infinite}
+@keyframes sheen{0%,60%{background-position:120% 0}100%{background-position:-120% 0}}
+.logo circle{opacity:.28;transition:opacity .25s,filter .25s}
+body:not([data-st]) .logo circle,body[data-st=""] .logo circle{opacity:.7}
+body[data-st=red] .logo circle:nth-of-type(1),body[data-st=green] .logo circle:nth-of-type(2),body[data-st=blue] .logo circle:nth-of-type(3){opacity:1;filter:drop-shadow(0 0 6px currentColor) brightness(1.3)}
+
+/* ---------- Hauptanzeige: Instrument mit Metallrahmen und Glas ---------- */
+.disp{border-radius:26px;padding:22px 24px 18px;box-shadow:0 0 0 1px #000,0 0 0 3px #3b302a,0 0 0 4px #140f0d,0 40px 80px -40px color-mix(in srgb,var(--state) 70%,#000),0 0 120px -50px var(--state)}
+.disp::after{inset:3px;border-radius:23px;
+  background:radial-gradient(90% 80% at 28% 8%,color-mix(in srgb,var(--state) 26%,#17100c),#05070a 70%),
+             radial-gradient(60% 40% at 80% 100%,color-mix(in srgb,var(--state) 12%,transparent),transparent 70%),
+             repeating-linear-gradient(0deg,#ffffff05 0 1px,transparent 1px 3px)}
+.glass{position:absolute;inset:3px;border-radius:23px;pointer-events:none;z-index:2;overflow:hidden}
+.glass::before{content:"";position:absolute;inset:-40% -60%;background:linear-gradient(115deg,transparent 42%,#ffffff10 47%,#ffffff05 52%,transparent 57%);animation:glint 9s ease-in-out infinite}
+@keyframes glint{0%,70%{transform:translateX(-40%)}100%{transform:translateX(40%)}}
+.glass::after{content:"";position:absolute;inset:0;border-radius:23px;box-shadow:inset 0 1px 0 #ffffff1c,inset 0 0 0 1px #ffffff08,inset 0 -30px 60px -40px #000}
+.screw{position:absolute;width:9px;height:9px;border-radius:50%;z-index:3;background:radial-gradient(circle at 35% 30%,#bfb3aa,#4b413b 60%,#1c1714);box-shadow:0 1px 1px #000}
+.screw::after{content:"";position:absolute;left:1px;right:1px;top:4px;height:1.2px;background:#1c1714;transform:rotate(35deg)}
+.screw.a{left:9px;top:9px}.screw.b{right:9px;top:9px}.screw.c{left:9px;bottom:9px}.screw.d{right:9px;bottom:9px}
+.state{display:inline-flex;align-items:center;gap:12px}
+.state::before{content:"";width:14px;height:14px;border-radius:50%;background:var(--state);box-shadow:0 0 0 4px color-mix(in srgb,var(--state) 22%,transparent),0 0 22px var(--state);flex:none}
+.disp:not(.red):not(.green):not(.blue) .state::before{background:#60524a;box-shadow:none}
+.disp.green .state::before{animation:beat 1.6s ease-in-out infinite}
+.disp.red .state::before{animation:beat .6s ease-in-out infinite}
+@keyframes beat{50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--state) 0%,transparent),0 0 34px var(--state)}}
+.val{text-shadow:none;filter:drop-shadow(0 0 30px color-mix(in srgb,var(--state) 55%,transparent)) drop-shadow(0 2px 0 #0008)}
+.valrow>span{background:linear-gradient(180deg,#fff,#a89a8f);-webkit-background-clip:text;background-clip:text;color:transparent}
+.disp>.meter{height:34px;-webkit-box-reflect:below 3px linear-gradient(transparent 30%,#ffffff26);margin-bottom:14px}
+.leds{gap:3.5px}
+.leds i{border-radius:3px;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 70%,#fff),var(--c) 45%,color-mix(in srgb,var(--c) 70%,#000))}
+.ticks{margin-top:0}
+.vu{filter:drop-shadow(0 22px 34px #000d) drop-shadow(0 0 40px color-mix(in srgb,var(--state) 30%,transparent))}
+
+/* Ziel-Leiste */
+.strip{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr)}
+.takebox label{visibility:hidden}
+button.take{min-height:40px;background:linear-gradient(180deg,#46352a,#30211a);border-color:#4c8dff66;color:#cfe0ff;box-shadow:0 0 0 1px #0006,0 0 22px -10px var(--blue),0 1px 0 #ffffff1a inset}
+body:not(.nomidi) .song-ipad{display:none}
+#target{font-size:18px;font-weight:700;color:#fff}
+.fl-good{animation:flg .9s ease-out}.fl-bad{animation:flb .6s ease-out}
+@keyframes flg{0%{box-shadow:0 0 0 3px var(--green),0 0 30px var(--green)}100%{box-shadow:0 0 0 0 transparent}}
+@keyframes flb{0%,40%{transform:translateX(-4px)}20%,60%{transform:translateX(4px)}100%{transform:none}}
+
+/* Karten: Glanzkante oben, sanftes Anheben */
+.card{background:linear-gradient(180deg,#261c17f2,#16100df2) padding-box,linear-gradient(160deg,#68554a,#281f1a 30%,#201814 70%,#4b3b32) border-box;
+  box-shadow:0 1px 0 #ffffff12 inset,0 30px 60px -36px #000,0 0 0 1px #00000060;transition:box-shadow .25s}
+.card:hover{box-shadow:0 1px 0 #ffffff18 inset,0 34px 70px -36px #000,0 0 0 1px #00000060,0 0 40px -24px #4c8dff}
+
+/* GP-200 */
+.preset{background:linear-gradient(180deg,#06080c,#140e0b);border-color:#40312a}
+.preset b{font-size:18px;background:linear-gradient(90deg,#fff,#c5d3e6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.knob{filter:drop-shadow(0 0 16px #4c8dff55)}
+#auto{position:relative;overflow:hidden;font-size:17px;letter-spacing:.01em}
+#auto:not(:disabled)::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,#ffffff70 50%,transparent 65%);transform:translateX(-120%);animation:shim 3.2s ease-in-out infinite}
+#auto.stop::after{display:none}
+@keyframes shim{0%,55%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+#psave{min-height:40px}
+.pvctl{gap:8px}
+
+/* Setliste */
+.startrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.startrow #slRedo{width:auto;white-space:nowrap;border-color:#ffb62766;color:#ffd994;background:linear-gradient(180deg,#2c2414,#1b160d)}
+#slStart{font-size:17px;position:relative;overflow:hidden}
+#slStart:not(:disabled)::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,#ffffff70 50%,transparent 65%);transform:translateX(-120%);animation:shim 3.6s ease-in-out infinite}
+.pick button.sel{background:linear-gradient(180deg,#1b4a31,#0f2a1c)}
+.runbox{background:linear-gradient(180deg,#05070a,#110c09);border-color:#382c25;box-shadow:inset 0 1px 0 #ffffff08}
+#slNow{font-size:19px;background:linear-gradient(90deg,#fff,#c6d4e6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.phase{position:relative;overflow:hidden;font-size:16px;padding:11px 14px}
+.phase.play::after,.phase.meas::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,#ffffff1c 50%,transparent 70%);animation:shim 1.8s linear infinite}
+.prog{height:9px}
+.prog i{position:relative}
+.prog i::after{content:"";position:absolute;right:-2px;top:-3px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 0 14px #fff,0 0 22px var(--green);opacity:.9}
+.queue span{padding:6px 8px;font-size:12px;border-radius:8px}
+.queue span.ok{box-shadow:0 0 12px -4px var(--green)}
+.queue span.now{animation:pulse 1s ease-in-out infinite}
+
+/* Übersicht */
+th{background:#17110e}
+tbody tr{transition:background .15s}
+tbody tr:hover{background:linear-gradient(90deg,#4c8dff14,transparent)}
+.st{font-weight:700}
+.st-ok{background:#22e27f14;box-shadow:0 0 10px -4px var(--green)}
+.st-warn{background:#ffb62714}
+details.menu{position:relative}
+details.menu>summary{list-style:none;display:grid;place-items:center;width:34px;min-height:32px;border-radius:9px;border:1px solid var(--line2);background:linear-gradient(180deg,#3b302a,#29201c);cursor:pointer;font-weight:800}
+details.menu>summary::-webkit-details-marker{display:none}
+.menupop{position:absolute;right:0;top:calc(100% + 6px);z-index:30;display:grid;gap:6px;padding:8px;min-width:200px;border-radius:12px;background:#1c1511f5;backdrop-filter:blur(10px);border:1px solid var(--line2);box-shadow:0 20px 40px #000a}
+.menupop button{width:100%;text-align:left}
+#recClear,#gigClear{color:#ffb3ad}
+
+/* Check-Modal */
+.modal{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:20px;background:#02030580;backdrop-filter:blur(8px);opacity:0;transition:opacity .18s}
+.modal.show{opacity:1}
+.modal[hidden]{display:none}
+.mbox{position:relative;width:min(520px,100%);border-radius:22px;padding:24px 24px 20px;overflow:hidden;
+  background:linear-gradient(180deg,#261c17,#150f0c) padding-box,conic-gradient(from var(--a2,0deg),#41332b,var(--green),#41332b 30%,#41332b 70%,var(--blue),#41332b) border-box;border:1.5px solid transparent;
+  box-shadow:0 40px 100px #000c;animation:spin2 5s linear infinite;transform:scale(.96);transition:transform .18s}
+.modal.show .mbox{transform:none}
+.mglow{position:absolute;inset:-40% -20% auto;height:220px;background:radial-gradient(closest-side,#22e27f33,transparent);pointer-events:none}
+.mbox h3{position:relative;margin:0 0 4px;font-size:22px;font-weight:800;letter-spacing:-.01em}
+.msub{position:relative;margin:0 0 16px;color:var(--mute);font-size:13.5px}
+.tick{position:relative;display:flex;align-items:center;gap:12px;padding:11px 12px;margin:0 0 8px;border-radius:12px;background:#07090d;border:1px solid var(--line2);cursor:pointer;font-size:14px;color:#d6dde6;font-weight:500;letter-spacing:0;transition:border-color .15s,background .15s}
+.tick b{color:#fff}
+.tick input{appearance:none;-webkit-appearance:none;flex:none;width:22px;height:22px;min-height:0;padding:0;border-radius:7px;border:1.5px solid #63534a;background:#16100d;box-shadow:none;display:grid;place-items:center;cursor:pointer}
+.tick input:checked{background:var(--green);border-color:var(--green);box-shadow:0 0 14px -2px var(--green)}
+.tick input:checked::after{content:"";width:6px;height:11px;border:solid #04210f;border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.tick:has(input:checked){border-color:#22e27f66;background:#0c1a13}
+.mbtn{position:relative;display:grid;grid-template-columns:1fr 1.6fr;gap:10px;margin-top:14px}
+.mbtn button{min-height:48px;font-size:16px}
+</style>
+
+<style id="hist-css">
+/* Verlauf in der Hauptanzeige */
+.disp{grid-template-rows:auto auto auto minmax(0,1fr) auto auto!important}
+.valrow{grid-row:2!important;align-self:end!important;margin-top:8px}
+.sub{grid-row:3!important}
+.vu{grid-row:2/4!important}
+.hist{grid-column:1/-1;grid-row:4;position:relative;min-height:0;margin-top:14px;border-radius:14px;background:linear-gradient(180deg,#ffffff05,#ffffff01);border:1px solid #ffffff0d;overflow:hidden}
+.hist canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hl{position:absolute;bottom:6px;font:600 10.5px/1 "JetBrains Mono",monospace;color:#72665d;z-index:1}
+.hl-a{left:10px}.hl-b{right:10px}
+.disp>.meter{grid-row:5!important}.ticks{grid-row:6!important}
+@media(max-width:1180px){.vu{grid-row:auto!important}.hist{min-height:110px}}
+@media(max-height:820px){.hist{display:none}}
+</style>
+<script>
+function showErr(t){let el=document.getElementById('errToast');
+  if(!el){el=document.createElement('div');el.id='errToast';el.setAttribute('role','alert');el.style.cssText='position:fixed;left:50%;top:max(16px,env(safe-area-inset-top));transform:translateX(-50%);z-index:100;width:min(640px,92vw);background:#2a0d0b;color:#ffd9d6;border:2px solid #ff4d42;border-radius:14px;padding:14px 44px 14px 16px;font:15px/1.45 system-ui,sans-serif;box-shadow:0 20px 50px #000a';
+    const x=document.createElement('button');x.textContent='✕';x.setAttribute('aria-label','Schließen');x.style.cssText='position:absolute;right:6px;top:6px;width:36px;height:36px;min-height:0;padding:0;background:none;border:0;color:#ffd9d6;font-size:18px';x.onclick=()=>el.remove();
+    const s=document.createElement('span');el.append(s,x);document.body.appendChild(el);}
+  el.querySelector('span').textContent=t;}
+window.addEventListener('error',e=>showErr('Fehler: '+(e.message||e)+' (Zeile '+(e.lineno||'?')+')'));
+window.addEventListener('unhandledrejection',e=>showErr('Fehler: '+((e.reason&&e.reason.message)||e.reason)));
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="logo"></div>
+    <div><h1>LUFS-Ampel</h1><p>Lautstärke-Abgleich für Valeton GP-200</p></div>
+  </div>
+  <div class="chips">
+    <div class="chip hide-s"><span class="led" id="ledA"></span>Audio <b id="chipA">aus</b></div>
+    <div class="chip gp-only"><span class="led" id="ledM"></span>GP-200 <b id="pinfo">nicht verbunden</b></div>
+    <div class="chip hide-s"><span class="led" id="ledP"></span>Pegel <b id="chipP" class="num">–</b></div>
+    <button id="start" class="go">Messung starten</button>
+    <button class="livebtn" id="liveBtn">Live</button>
+  </div>
+</header>
+
+<main class="cockpit">
+<div class="ipadbar ipad-only">
+  <div><b>Mess-Modus für iPhone &amp; iPad</b><span>Messen &amp; Live-Ansicht. GP-200 per USB-C anschließen, dann starten. Einpegeln und Speichern geht am PC.</span></div>
+  <button class="go" id="ipadGo">Live starten</button>
+</div>
+
+<!-- ===== Spalte 1: Anzeige ===== -->
+<section class="col col1">
+  <div class="disp" id="disp">
+    <div class="glass"></div><i class="screw a"></i><i class="screw b"></i><i class="screw c"></i><i class="screw d"></i>
+    <div class="dhead"><div class="state" id="state">Bereit</div><div class="lamps"><span class="lamp l-sig" id="lpSig"><i></i>Signal</span><span class="lamp l-midi gp-only" id="lpMidi"><i></i>MIDI</span><span class="lamp l-solo gp-only" id="lpSolo"><i></i>Solo</span><span class="lamp l-clip" id="lpClip"><i></i>Clip</span></div></div>
+    <div class="valrow"><div class="val big-num" id="val">–</div><span>LUFS</span></div>
+    <div class="sub num" id="diff">Ziel: -23,0 LUFS</div>
+    <div class="minis"><div class="mini7"><span class="mlab">Ziel</span><span id="m7t" class="msrc"></span><em>LUFS</em></div><div class="mini7 dlt"><span class="mlab">Abweichung <b id="m7a"></b></span><span id="m7d" class="msrc"></span><em>LU</em></div><div class="mini7 eng"><span class="engr">LA-1</span><span class="engs">Loudness Controller</span><span class="engs">ITU-R BS.1770 · Short-Term</span></div></div>
+    <div class="hist"><canvas id="hist"></canvas><span class="hl hl-a">letzte 90 s</span><span class="hl hl-b">jetzt</span></div>
+    <div class="meter"><div class="seg"></div><div class="mark" id="mark" style="left:50%"></div></div>
+    <div class="ticks num"><span id="tL">−6 LU</span><span>Ziel</span><span id="tR">+6 LU</span></div>
+  </div>
+
+  <div class="card">
+    <div class="strip">
+      <div><label for="target">Ziel (LUFS)</label><input id="target" type="number" step="0.5" value="-23"></div>
+      <div><label for="tol">Toleranz ± (LU)</label><input id="tol" type="number" step="0.5" min="0.5" value="1"></div>
+      <div class="takebox"><label>&nbsp;</label><button id="takeT" class="take" title="Aktuellen Short-Term-Wert als Ziel übernehmen">◎ Als Ziel übernehmen</button></div>
+      <div class="song song-ipad">
+        <div><span class="lab">Song-Ø</span><b class="num" id="intv">–</b></div>
+        <div><span class="lab">zum Ziel</span><b class="num" id="intd">–</b></div>
+        <div><span class="lab">Dauer</span><b class="num" id="intt">0:00</b></div>
+        <button id="songBtn" disabled>Song messen</button>
+      </div>
+    </div>
+  </div>
+
+  <details class="card">
+    <summary><h2><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Einstellungen <span class="sp">Anzeige · Eingang · Kanäle · Korrektur · Wächter</span></h2></summary>
+    <div class="row" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+      <div><label for="mode">Anzeige</label><select id="mode"><option value="s">Short-Term (3 s)</option><option value="m">Momentary (0,4 s)</option></select></div>
+      <div style="grid-column:1/-1"><label for="dev">Audio-Eingang</label><select id="dev"><option value="">Standard-Eingang</option></select></div>
+      <div><label for="chan">Kanäle</label><select id="chan"><option value="st">Stereo</option><option value="l">Nur links (Mono)</option></select></div>
+      <div><label for="off">Korrektur (dB)</label><input id="off" type="number" step="0.1" value="0"></div>
+      <div class="gp-only"><label for="soloOff">Solo-Ziel über Grundpegel (dB)</label><input id="soloOff" type="number" step="0.5" value="3"></div>
+    </div>
+    <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:12px">
+      <label class="check" style="margin-bottom:10px"><input id="wOn" type="checkbox" checked>Live-Wächter (fragt nach, regelt nicht selbst)</label>
+      <div class="row"><div><label for="wTh">Meldet ab Abweichung (LU)</label><input id="wTh" type="number" step="0.5" min="1" value="2"></div><div><label for="wSec">nach Spielzeit (s, ohne Solo)</label><input id="wSec" type="number" step="5" min="10" value="30"></div></div>
+    </div>
+    <p class="note" id="msg">GP-200 per USB anschließen, auf „Messung starten“ klicken und den Mikrofonzugriff erlauben.</p>
+  </details>
+</section>
+
+<!-- ===== Spalte 2: Steuerung ===== -->
+<section class="col col2 gp-only">
+  <div class="card">
+    <h2><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 12V5.5"/><path d="M4 20l2-2M20 20l-2-2"/></svg>GP-200</h2>
+    <div class="gphead">
+      <button id="mcon" class="pri">Verbinden</button>
+      <div class="preset"><span class="lab">Aktuelles Preset</span><b id="ctlPreset">–</b></div>
+    </div>
+    <div class="pvwrap" style="">
+      <label for="pv">Patch VOL</label>
+      <div class="pvctl">
+        <div class="stepper"><button id="pvm" aria-label="Patch VOL minus 1">−</button><input id="pv" type="number" min="0" max="100" value="50"><button id="pvp" aria-label="Patch VOL plus 1">+</button></div>
+        <button id="pvs" hidden>Senden</button><button id="psave" disabled>Speichern</button>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;margin-top:10px">
+      <button id="auto" class="go" disabled>Auto-Pegeln</button>
+      <label class="check"><input id="asave" type="checkbox">danach speichern</label>
+    </div>
+    <div class="solo" id="soloBox" style="margin-top:10px"><span class="dot"></span><span id="soloInfo">Solo: unbekannt</span><b id="soloDiff" class="num">–</b></div>
+    <div class="tiny"><p class="note" id="pvPosInfo"></p><button id="pvFind" class="mini" disabled>Patch VOL erkennen</button></div>
+  </div>
+
+  <div class="card sl" id="slCard">
+    <h2><svg class="ic" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 5.5l1.2 1.2L7 4.5M4 11.5l1.2 1.2L7 10.5"/><circle cx="5" cy="18" r="1.3"/></svg>Setliste einpegeln <span class="sp">automatisch, Preset für Preset</span></h2>
+    <div class="stp"><i>1</i>Welche Presets?</div>
+    <div class="pick" id="slPick">
+      <button data-sl="01-A–08-B">Strat-Block<small>01-A – 08-B</small></button>
+      <button data-sl="21-A–28-B">LTD-Block<small>21-A – 28-B</small></button>
+      <button data-sl="01-A–08-B, 21-A–28-B">Beide<small>32 Presets</small></button>
+    </div>
+    <div class="slrow"><input id="slList" value="01-A–08-B" aria-label="Eigene Auswahl, z. B. 01-A–03-D, 21-A"><span class="hint">oder eigene Auswahl</span></div>
+    <label class="check slsave"><input id="slSave" type="checkbox" checked>Jedes Preset nach dem Pegeln automatisch speichern</label>
+    <div class="stp"><i>2</i>Starten und den jeweiligen Song spielen</div>
+    <div class="startrow"><button id="slStart" class="go" disabled>Setliste starten</button><button id="slRedo" hidden>Nur Problemfälle</button></div>
+    <div class="runbox">
+      <div class="runtop"><span id="slNow">bereit</span><span id="slCount"></span></div>
+      <div class="phase" id="slPhase"><span class="pd"></span><span id="slPhaseT">Wartet auf Start</span></div>
+      <div class="prog"><i id="slProg"></i></div>
+      <p id="amsg">Ablauf: „Messung starten“ → „Verbinden“ → Presets wählen → „Setliste starten“ → jeweils den Song spielen.</p>
+      <div class="btns"><button id="slNext" class="tp" disabled><svg class="ti" viewBox="0 0 24 24"><path d="M7 5l11 7-11 7z"/></svg>Weiter</button><button id="slSkip" class="tp" disabled><svg class="ti" viewBox="0 0 24 24"><path d="M5 5l9 7-9 7zM16 5h3v14h-3z"/></svg>Überspringen</button><button id="slStop" class="tp" disabled><svg class="ti" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>Stopp</button></div>
+      <div class="queue" id="slQueue"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== Spalte 3: Übersicht ===== -->
+<section class="col col3 gp-only">
+  <div class="card tcard">
+    <div class="thead"><h2><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M9 9.5V20"/></svg>Übersicht <span id="recCount"></span></h2>
+      <div class="acts"><button id="csvBtn" class="mini">CSV</button><button id="gigBtn" class="mini">Gig-Protokoll</button><details class="menu"><summary class="mini" aria-label="Weitere Aktionen">⋯</summary><div class="menupop"><button id="undoAll" class="mini">Alle zurücksetzen</button><button id="gigClear" class="mini">Gig-Protokoll löschen</button><button id="recClear" class="mini">Übersicht leeren</button></div></details></div></div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Preset</th><th>Name</th><th class="r">vorher</th><th class="r">nachher</th><th class="r">LUFS</th><th class="r">Solo</th><th>Datum</th><th>Status</th><th class="r"></th></tr></thead>
+      <tbody id="recBody"></tbody>
+    </table></div>
+  </div>
+
+  <details class="card">
+    <summary><h2><svg class="ic" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="5" rx="1.5"/><path d="M5 9v9.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V9M10 13h4"/></svg>Backup &amp; zweites Gerät</h2></summary>
+    <div class="tools">
+      <div><label for="bkList">Backup-Bereich</label>
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px"><input id="bkList" value="01-A–64-D"><button id="bkBtn" disabled style="width:auto">Backup laden</button></div>
+        <p class="note" id="bkInfo">Liest die Presets vom Gerät und speichert sie als Datei (Rohdaten + Patch VOL).</p></div>
+      <div class="two"><button id="xfBtn" disabled>Werte übertragen</button><button id="rsBtn" disabled>Aus Backup herstellen</button></div>
+      <input id="rsFile" type="file" accept=".json,application/json" hidden>
+      <button id="lfApply" disabled>Live-Korrekturen übernehmen</button>
+      <p class="note" id="xfInfo">„Werte übertragen“: zweites GP-200 verbinden – die eingepegelten Werte werden dort gesetzt und gespeichert (nur bei gleichem Preset-Namen).</p>
+    </div>
+  </details>
+</section>
+</main>
+<div class="modal" id="pre" hidden role="dialog" aria-modal="true" aria-labelledby="preT">
+  <div class="mbox">
+    <div class="mglow"></div>
+    <h3 id="preT">Kurzer Check vor dem Start</h3>
+    <p class="msub" id="preS"></p>
+    <label class="tick"><input type="checkbox"><span><b>Master-Lautstärke</b> am GP-200 bleibt die ganze Zeit unverändert</span></label>
+    <label class="tick"><input type="checkbox"><span><b>Volume-Poti</b> an der Gitarre voll auf</span></label>
+    <label class="tick"><input type="checkbox"><span><b>Richtige Gitarre</b> für diesen Block in der Hand (Strat oder LTD)</span></label>
+    <label class="tick"><input type="checkbox"><span><b>Backup</b> gemacht (unter „Backup &amp; zweites Gerät“)</span></label>
+    <div class="mbtn"><button id="preNo">Abbrechen</button><button id="preGo" class="go" disabled>Los geht's</button></div>
+  </div>
+</div>
+
+<style>
+#live{position:fixed;inset:0;z-index:50;display:none;flex-direction:column;background:#07090b;color:var(--ink);padding:clamp(14px,2.5vw,32px);gap:clamp(10px,2vh,24px);--state:#50423a}
+#live.show{display:flex}
+#live::before{content:"";position:absolute;inset:0;background:radial-gradient(90% 70% at 50% 45%,color-mix(in srgb,var(--state) 30%,transparent),transparent 75%);pointer-events:none;transition:background .25s}
+#live.red{--state:var(--red)}#live.green{--state:var(--green)}#live.blue{--state:var(--blue)}
+#live>*{position:relative}
+.lv-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.lv-preset{font-size:clamp(16px,2.4vw,26px);color:var(--mute);font-weight:600}
+.lv-name{font-size:clamp(32px,6vw,78px);font-weight:800;line-height:1;letter-spacing:-.02em}
+.lv-next{font-size:clamp(14px,1.8vw,20px);color:var(--mute);margin-top:8px}
+.lv-exit{width:auto;min-height:44px;padding:8px 16px;background:#201a16}
+.lv-fix{width:auto;min-height:56px;padding:10px 26px;font-size:clamp(16px,1.8vw,22px);font-weight:800;background:var(--blue);border-color:var(--blue);color:#fff}
+.lv-fix:hover:not(:disabled){background:#6aa0ff;border-color:#6aa0ff}
+.lv-fix.run,.lv-fix.run:hover:not(:disabled){background:var(--amber);border-color:var(--amber);color:#1a1200}
+.lv-fixinfo{font-size:clamp(13px,1.4vw,16px);color:#c7cdd6;text-align:right;max-width:520px;min-height:1.4em}
+.lv-mid{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;min-height:0}
+.lv-state{font-size:clamp(34px,7vw,96px);font-weight:800;line-height:1;color:var(--state);transition:color .2s}
+#live:not(.red):not(.green):not(.blue) .lv-state{color:var(--mute)}
+.lv-val{font-size:clamp(90px,22vw,300px);font-weight:700;line-height:.95;letter-spacing:-.05em}
+.lv-diff{font-size:clamp(16px,2.4vw,28px);color:#c7cdd6}
+.lv-meter{width:min(1100px,100%);height:clamp(22px,3.5vh,40px);margin:clamp(14px,3vh,34px) auto 0}
+.lv-bottom{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media(max-width:700px){.lv-bottom{grid-template-columns:1fr 1fr}}
+.lv-box{background:#16120fcc;border:1px solid var(--line);border-radius:14px;padding:12px 16px;min-height:84px}
+.lv-box b{display:block;font-size:clamp(22px,3.4vw,40px);font-weight:700;white-space:nowrap}
+.lv-flag{display:flex;align-items:center;justify-content:center;font-size:clamp(22px,3.4vw,40px);font-weight:800;color:var(--dim);letter-spacing:.02em}
+.lv-flag.solo-on{color:#1a1200;background:var(--amber);border-color:var(--amber)}
+.lv-flag.clip-on{color:#fff;background:var(--red);border-color:var(--red);animation:blink .5s steps(2) infinite}
+@keyframes blink{50%{opacity:.55}}
+#live>.lv-ask{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:min(760px,92vw);background:#1c1714e8;backdrop-filter:blur(6px);border:2px solid var(--amber);border-radius:22px;padding:clamp(18px,3vw,34px);text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.lv-ask[hidden]{display:none}
+.lv-askt{font-size:clamp(20px,3vw,36px);font-weight:700;line-height:1.2;margin-bottom:clamp(14px,2.5vh,26px)}
+.lv-askt small{display:block;font-size:.55em;color:var(--mute);font-weight:500;margin-top:8px}
+.lv-askb{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.lv-askb button{min-height:clamp(70px,11vh,110px);font-size:clamp(26px,4vw,46px);font-weight:800;border-radius:16px}
+.lv-yes,.lv-yes:hover:not(:disabled){background:var(--green);border-color:var(--green);color:#062214}
+.lv-no,.lv-no:hover:not(:disabled){background:#3c312b;border-color:#625047}
+</style>
+<div id="live" role="dialog" aria-label="Live-Ansicht">
+  <div class="lv-top">
+    <div><div class="lv-preset num" id="lvPreset">–</div><div class="lv-name" id="lvName">Kein Preset</div><div class="lv-next" id="lvNext"></div></div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px"><div style="display:flex;gap:8px"><button class="lv-fix gp-only" id="lvFix">Nachpegeln</button><button class="lv-fix ipad-only" id="lvSong">Nächster Song ▶</button><button class="lv-exit" id="lvLog">Gig-Protokoll</button><button class="lv-exit" id="lvExit">Beenden</button></div><div class="lv-fixinfo" id="lvFixInfo"></div></div>
+  </div>
+  <div class="lv-mid">
+    <div class="lv-state" id="lvState">Bereit</div>
+    <div class="lv-val num" id="lvVal">–</div>
+    <div class="lv-diff num" id="lvDiff"></div>
+    <div class="meter lv-meter"><div class="seg"></div><div class="mark" id="lvMark" style="left:50%"></div></div>
+  </div>
+  <div class="lv-ask" id="lvAsk" hidden>
+    <div class="lv-askt" id="lvAskT"></div>
+    <div class="lv-askb"><button class="lv-yes" id="lvYes">Ja</button><button class="lv-no" id="lvNo">Nein</button></div>
+  </div>
+  <div class="lv-bottom">
+    <div class="lv-box"><span class="lab">Song-Ø ohne Solo</span><b class="num" id="lvAvg">–</b><span class="num lv-sub" id="lvAvgD"></span></div>
+    <div class="lv-box"><span class="lab">Song-Zeit</span><b class="num" id="lvTime">0:00</b></div>
+    <div class="lv-box lv-flag" id="lvSolo">SOLO</div>
+    <div class="lv-box lv-flag" id="lvClip">CLIP</div>
+  </div>
+</div>
+
+
+<style id="ipad">
+.ipad-only{display:none!important}
+body.nomidi .gp-only{display:none!important}
+body.nomidi .ipad-only{display:revert!important}
+body.nomidi .ipadbar.ipad-only{display:flex!important}
+body.nomidi .main{grid-template-columns:minmax(0,1fr)}
+body.nomidi .wbox{border-top:0!important;margin-top:0!important;padding-top:0!important}
+body.nomidi h2 .ipad-only{display:inline!important}
+body.nomidi .lv-strip,body.nomidi #lvNext{display:none!important}
+body.nomidi #lvSolo{display:none!important}
+body.nomidi .lv-bottom{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:700px){body.nomidi .lv-bottom{grid-template-columns:1fr 1fr}}
+.ipadbar{align-items:center;gap:16px;justify-content:space-between;flex-wrap:wrap;margin:0 0 18px;padding:16px 18px;border-radius:16px;border:1px solid #2f5fd0;background:linear-gradient(90deg,#4c8dff1f,#2fd27a14)}
+.ipadbar b{display:block;font-size:17px}
+.ipadbar span{color:#c7cdd6;font-size:14px}
+.ipadbar button{width:auto;min-width:200px;min-height:56px;font-size:18px}
+#live{padding-top:max(clamp(14px,2.5vw,32px),env(safe-area-inset-top));padding-bottom:max(clamp(14px,2.5vw,32px),env(safe-area-inset-bottom));padding-left:max(clamp(14px,2.5vw,32px),env(safe-area-inset-left));padding-right:max(clamp(14px,2.5vw,32px),env(safe-area-inset-right))}
+.wrap{padding-top:max(20px,env(safe-area-inset-top))}
+button{touch-action:manipulation}
+</style>
+<script>
+{
+const $=id=>document.getElementById(id);
+const fmt=v=>v.toFixed(1).replace('.',',');
+const keys=['target','tol','mode','chan','off'];
+try{const s=JSON.parse(localStorage.getItem('lufsAmpel')||'{}');keys.forEach(k=>{if(s[k]!=null)$(k).value=s[k]});}catch(e){}
+const save=()=>{try{const s={};keys.forEach(k=>s[k]=$(k).value);localStorage.setItem('lufsAmpel',JSON.stringify(s));}catch(e){}};
+keys.forEach(k=>$(k).addEventListener('change',()=>{save();upTarget()}));
+const upTarget=()=>{$('diff').textContent='Ziel: '+fmt(+$('target').value)+' LUFS';};
+upTarget();
+
+const NOMIDI=!navigator.requestMIDIAccess;if(NOMIDI){document.body.classList.add('nomidi');document.addEventListener('DOMContentLoaded',()=>{const m=document.getElementById('msg');if(m)m.textContent='GP-200 per USB-C anschließen, „Live starten“ tippen und den Mikrofonzugriff erlauben. Unter „Audio-Eingang“ das GP-200 wählen, falls nicht automatisch erkannt.';});}
+let rawAn=null,ctx=null,stream=null,an=[],timer=null,last=0,blocks=[],song=null;
+
+function kCoeffs(fs){
+  let f0=1681.974450955533,G=3.999843853973347,Q=0.7071752369554196;
+  let K=Math.tan(Math.PI*f0/fs),Vh=10**(G/20),Vb=Vh**0.4996667741545416,a0=1+K/Q+K*K;
+  const s1={b:[(Vh+Vb*K/Q+K*K)/a0,2*(K*K-Vh)/a0,(Vh-Vb*K/Q+K*K)/a0],a:[1,2*(K*K-1)/a0,(1-K/Q+K*K)/a0]};
+  f0=38.13547087602444;Q=0.5003270373238773;K=Math.tan(Math.PI*f0/fs);a0=1+K/Q+K*K;
+  const s2={b:[1,-2,1],a:[1,2*(K*K-1)/a0,(1-K/Q+K*K)/a0]};
+  return[s1,s2];
+}
+
+async function listDevices(){
+  try{
+    const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='audioinput');
+    const cur=$('dev').value;
+    $('dev').innerHTML='<option value="">Standard-Eingang</option>';
+    d.forEach(x=>{const o=document.createElement('option');o.value=x.deviceId;o.textContent=x.label||'Eingang';$('dev').appendChild(o);});
+    const gp=d.find(x=>/gp-?200|valeton/i.test(x.label));
+    $('dev').value=cur||(gp?gp.deviceId:'');
+  }catch(e){}
+}
+
+let starting=false;
+function stateTxt(t){$('state').textContent=t;const l=document.getElementById('lvState');if(l&&!(window.__lufs&&window.__lufs.liveOn))l.textContent=t;}
+async function getStream(){
+  const opts=id=>({audio:{deviceId:id?{exact:id}:undefined,echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:{ideal:2}}});
+  const id=$('dev').value;
+  let slow=setTimeout(()=>{stateTxt('Warte auf Freigabe');showErr('Bitte den Zugriff auf den Audio-Eingang erlauben – der Browser fragt oben in der Adressleiste nach.');},5000);
+  try{return await navigator.mediaDevices.getUserMedia(opts(id));}
+  catch(e){
+    // gespeicherter Eingang nicht mehr da (z. B. GP-200 nicht angesteckt) → Standard-Eingang nehmen
+    if(id&&e&&/Overconstrained|NotFound|NotReadable/.test(e.name)){$('dev').value='';
+      showErr('Der gespeicherte Eingang ist gerade nicht verfügbar – ich nehme den Standard-Eingang. Ist das GP-200 per USB angesteckt?');
+      return await navigator.mediaDevices.getUserMedia(opts(''));}
+    throw e;
+  }finally{clearTimeout(slow);}
+}
+async function start(){
+  if(starting)return;starting=true;
+  try{return await start2();}finally{starting=false;}
+}
+async function start2(){
+  stop();stateTxt('Startet …');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showErr(location.protocol!=='https:'&&location.hostname!=='localhost'?'Audio geht nur über eine https-Adresse. Bitte die Seite über https öffnen.':'Dieser Browser erlaubt keinen Audio-Zugriff. Bitte die Seite direkt in Safari öffnen (nicht im Browser einer anderen App wie GitHub oder WhatsApp).');return false;}
+  let ac;try{ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume&&ac.resume();}catch(e){showErr('Audio konnte nicht gestartet werden: '+e.message);return false;}
+  try{
+    stream=await getStream();
+  }catch(e){try{ac.close();}catch(_){}stateTxt('Kein Zugriff');
+    showErr(e&&e.name==='NotAllowedError'?(NOMIDI?'Mikrofon nicht erlaubt. Tippe in Safari links in der Adressleiste auf „aA“ (bzw. das Menü-Symbol) › Website-Einstellungen › Mikrofon › Erlauben. Oder: Einstellungen › Apps › Safari › Mikrofon.':'Mikrofon nicht erlaubt. Im Browser rechts in der Adressleiste den Zugriff erlauben.'):e&&e.name==='NotFoundError'?'Kein Audio-Eingang gefunden. GP-200 per USB anschließen.':'Audio-Eingang konnte nicht geöffnet werden ('+(e&&(e.name||e.message))+').');
+    $('msg').innerHTML='<span class="err">Kein Zugriff auf den Audio-Eingang. Bitte im Browser den Mikrofonzugriff erlauben'+(NOMIDI?' (iPad: Einstellungen › Safari › Mikrofon) und die Seite über https öffnen.':' und die Datei in Chrome oder Edge öffnen.')+'</span>';if(typeof liveMsg==='function')liveMsg('Kein Zugriff auf den Audio-Eingang – Mikrofon erlauben.');return false;}
+  ctx=ac;
+  const src=ctx.createMediaStreamSource(stream);
+  const sp=ctx.createChannelSplitter(2);src.connect(sp);
+  const [s1,s2]=kCoeffs(ctx.sampleRate);
+  an=[0,1].map(i=>{
+    const f1=ctx.createIIRFilter(s1.b,s1.a),f2=ctx.createIIRFilter(s2.b,s2.a),a=ctx.createAnalyser();
+    a.fftSize=16384;sp.connect(f1,i);f1.connect(f2);f2.connect(a);return a;
+  });
+  rawAn=[0,1].map(i=>{const a=ctx.createAnalyser();a.fftSize=2048;sp.connect(a,i);return a;});
+  blocks=[];last=performance.now();
+  timer=setInterval(()=>{try{tick();}catch(e){if(!tick.err){tick.err=1;showErr('Messfehler: '+e.message);}}},100);
+  show(-Infinity,-Infinity);
+  $('start').textContent='Messung stoppen';$('start').className='stop';$('songBtn').disabled=false;
+  await listDevices();
+  const lab=stream.getAudioTracks()[0]?.label||'';
+  $('msg').textContent='Eingang: '+lab+' · '+ctx.sampleRate+' Hz';
+}
+
+function stop(){
+  if(timer)clearInterval(timer);timer=null;
+  if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
+  if(ctx)ctx.close();ctx=null;
+  $('start').textContent='Messung starten';$('start').className='go';
+  $('disp').className='disp';$('state').textContent='Gestoppt';$('val').textContent='–';
+  $('songBtn').disabled=true;endSong();
+}
+
+const buf=new Float32Array(16384);
+function tick(){
+  const now=performance.now(),dt=(now-last)/1000;last=now;
+  const n=Math.min(16384,Math.max(1,Math.round(dt*ctx.sampleRate)));
+  const chans=$('chan').value==='st'?[0,1]:[0];
+  let e=0;
+  chans.forEach(c=>{an[c].getFloatTimeDomainData(buf);let s=0;for(let i=16384-n;i<16384;i++)s+=buf[i]*buf[i];e+=s/n;});
+  blocks.push(e);if(blocks.length>30)blocks.shift();
+  const mean=k=>{const b=blocks.slice(-k);return b.reduce((x,y)=>x+y,0)/b.length;};
+  const off=+$('off').value||0;
+  const L=x=>x>0?-0.691+10*Math.log10(x)+off:-Infinity;
+  const mom=L(mean(4)),st=L(mean(30));curMom=mom;curST=st;onLevel(e,mom);peakCheck();gigLevel(e,mom);
+  if(song&&!solo&&blocks.length>=4)song.m.push(mean(4));
+  show($('mode').value==='m'?mom:st,mom);
+  if(song)showSong();
+}
+
+function show(v,mom){
+  const t=+$('target').value+(solo?(+$('soloOff').value||0):0),tol=+$('tol').value||1,d=$('disp');
+  if(!isFinite(mom)||mom<-60){d.className='disp';$('state').textContent='Kein Signal';$('val').textContent='–';$('diff').textContent='Ziel: '+fmt(t)+' LUFS';$('mark').style.left='50%';return;}
+  const diff=v-t;
+  let cls,txt;
+  if(diff>tol){cls='red';txt='Zu laut';}else if(diff<-tol){cls='blue';txt='Zu leise';}else{cls='green';txt='Passt';}
+  d.className='disp '+cls;$('state').textContent=(solo?'Solo · ':'')+txt;
+  $('val').textContent=fmt(v);
+  $('diff').textContent=(diff>=0?'+':'')+fmt(diff)+' LU zum '+(solo?'Solo-':'')+'Ziel ('+fmt(t)+' LUFS)';
+  $('mark').style.left=Math.max(0,Math.min(100,50+diff/6*50))+'%';
+}
+
+function integrated(m){
+  const toL=x=>-0.691+10*Math.log10(x)+(+$('off').value||0);
+  let g=m.filter(x=>toL(x)>-70);if(!g.length)return null;
+  const rel=toL(g.reduce((a,b)=>a+b,0)/g.length)-10;
+  g=g.filter(x=>toL(x)>rel);if(!g.length)return null;
+  return toL(g.reduce((a,b)=>a+b,0)/g.length);
+}
+function showSong(){
+  const s=Math.floor((performance.now()-song.t0)/1000);
+  $('intt').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  const v=integrated(song.m);
+  if(v==null){$('intv').textContent='–';$('intd').textContent='–';return;}
+  const d=v-(+$('target').value);
+  $('intv').textContent=fmt(v)+' LUFS';
+  $('intd').textContent=(d>=0?'+':'')+fmt(d)+' dB';
+}
+function endSong(){song=null;$('songBtn').textContent='Song-Messung starten';}
+
+$('start').addEventListener('click',()=>{if(starting)return;timer?stop():start();});
+$('dev').addEventListener('change',()=>{if(timer)start();});
+$('songBtn').addEventListener('click',()=>{
+  if(song){endSong();return;}
+  song={t0:performance.now(),m:[]};$('songBtn').textContent='Song-Messung beenden';
+  $('intv').textContent='–';$('intd').textContent='–';
+});
+let solo=false,curMom=-Infinity,curST=-Infinity,running=false,mIn=null,mOut=null,listeners=[],cur={slot:null,name:''};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const amsg=t=>{$('amsg').textContent=t;};
+const H=[0xF0,0x21,0x25,0x7E,0x47,0x50,0x2D,0x32];
+const isSx=(d,c,s)=>d.length>10&&d[0]===0xF0&&d[1]===0x21&&d[2]===0x25&&d[8]===c&&d[9]===s;
+const nibEnc=a=>{const o=[];a.forEach(b=>o.push((b>>4)&15,b&15));return o;};
+const nibDec=a=>{const o=[];for(let i=0;i+1<a.length;i+=2)o.push(((a[i]&15)<<4)|(a[i+1]&15));return o;};
+const label=s=>String(Math.floor(s/4)+1).padStart(2,'0')+'-'+'ABCD'[s%4];
+const sx={
+  identity:()=>[...H,0x11,0x04,0,0,0,0,0x01,0x02,0,0,0,0,0,0xF7],
+  editor:()=>[...H,0x11,0x12,0,0,0,0xF7],
+  dump:()=>[...H,0x11,0x04,0,0,0,0,0x06,0x01,0,0,0,0,0,0xF7],
+  version:()=>[...H,0x11,0x0A,0,0,0,0,0,1,0,0,6,0,0,0x0D,4,0x0F,7,8,0x0B,0,0,0x0C,0x0B,4,5,0xF7],
+  read:s=>{const a=(s>>4)&15,b=s&15;return[...H,0x11,0x10,0,0,0,0,0,0,0,0,4,0,0,0,1,0,0,a,b,0,0,0,1,0,0,0,4,0,0,a,b,0,0,a,b,0,0,0xF7];},
+  vol:v=>[...H,0x12,0x10,0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,6,0,0,0,4,0,0,0,0,0,0,(v>>4)&15,v&15,0,0,0xF7],
+  change:s=>[...H,0x12,0x08,0,0,0,0,8,1,0,0,4,0,0,0,0,0,0,(s>>4)&15,s&15,0,0,0xF7],
+  save:(name,s)=>{const d=new Array(24).fill(0);d[0]=3;d[1]=0x20;d[2]=0x14;d[4]=s&0xFF;for(let i=0;i<16&&i<name.length;i++)d[8+i]=name.charCodeAt(i)&0x7F;return[...H,0x12,0x18,0,0,0,...nibEnc(d),0xF7];}
+};
+function waitMsgs(pred,n,ms){
+  return new Promise(res=>{const got=[];const l=d=>{if(pred(d)){got.push(d);if(got.length>=n){done();}}};
+    const done=()=>{clearTimeout(t);listeners=listeners.filter(x=>x!==l);res(got);};
+    const t=setTimeout(done,ms);listeners.push(l);});
+}
+function showPreset(){
+  $('pinfo').textContent=cur.slot==null?'verbunden':label(cur.slot)+(cur.name?' „'+cur.name+'“':'');
+}
+const BLK=['PRE','WAH','BOOST','AMP','NR','CAB','EQ','MOD','DLY','RVB','VOL'];
+let soloAt=0,saved=null,live=null,muteUntil=0,soloTouched=false;
+let readQ=Promise.resolve();
+function readPreset(slot){const p=readQ.then(()=>readPresetNow(slot));readQ=p.catch(()=>{});return p;}
+function collectRead(ms){
+  return new Promise(res=>{const got=new Map();
+    const l=d=>{if(isSx(d,0x12,0x18)&&d.length>100){got.set(d[11]|(d[12]<<8),d);if(got.size>=7)done();}};
+    const done=()=>{clearTimeout(t);listeners=listeners.filter(x=>x!==l);res([...got.values()]);};
+    const t=setTimeout(done,ms);listeners.push(l);});
+}
+async function readPresetNow(slot){
+  if(!mOut)return null;
+  const wait=collectRead(2500);mOut.send(sx.read(slot));
+  const ch=await wait;
+  if(!ch.length)return null;
+  ch.sort((a,b)=>(a[11]|(a[12]<<8))-(b[11]|(b[12]<<8)));
+  const dec=new Uint8Array(nibDec(ch.flatMap(c=>Array.from(c.slice(13,c.length-1)))));
+  let name='';for(let i=0;i<16;i++){const b=dec[28+i];if(!b)break;name+=String.fromCharCode(b);}
+  if(ch.length<7||dec.length<912)return{name:name.trim(),on:null,par:null,raw:dec,pv:pvOf(dec)};
+  const dv=new DataView(dec.buffer),on=new Array(11).fill(false),par=[...Array(11)].map(()=>new Array(15).fill(0));
+  for(let i=0;i<11;i++){const base=120+i*72,id=dec[base+4];if(id>10)continue;
+    on[id]=dec[base+5]===1;for(let p=0;p<15;p++)par[id][p]=dv.getFloat32(base+12+p*4,true);}
+  return{name:name.trim(),on,par,raw:dec,pv:pvOf(dec)};
+}
+async function readName(slot){const p=await readPreset(slot);return p?p.name:null;}
+function setSolo(on,why){
+  if(on!==solo){solo=on;soloTouched=true;blocks=[];soloAt=performance.now();}
+  $('soloInfo').textContent=on?'AN ('+why+') – wird nicht nachgeregelt':(saved&&saved.on?'aus – Preset wie gespeichert':'unbekannt');
+  $('soloInfo').style.color=on?'#ffd84a':'';
+}
+function compare(){
+  if(!saved||!saved.on)return;
+  const d=[];
+  for(let b=0;b<11;b++){
+    if(live.on[b]!==saved.on[b])d.push(BLK[b]+(live.on[b]?' an':' aus'));
+    else if(live.par[b].some((v,p)=>Math.abs(v-saved.par[b][p])>0.01))d.push(BLK[b]+' verändert');
+  }
+  setSolo(d.length>0,d.join(', '));
+}
+function devEvent(ev){
+  if(performance.now()<muteUntil||!live||!live.on||ev.b>10)return;
+  if(ev.t==='tog')live.on[ev.b]=ev.on;else if(ev.p<15)live.par[ev.b][ev.p]=ev.v;
+  compare();
+}
+let slotJob=null;
+function onSlot(slot,force){
+  if(slotJob&&slotJob.slot===slot&&(!slotJob.done||performance.now()-slotJob.t<1500))return slotJob.p;
+  const job={slot,done:false,t:performance.now()};job.p=(async()=>{
+    cur={slot,name:''};saved=null;live=null;showPreset();setSolo(false);
+    await sleep(150);
+    const p=await readPreset(slot);
+    job.done=true;job.t=performance.now();
+    if(cur.slot!==slot)return;
+    if(p){cur.name=p.name;saved=p;live={on:p.on&&[...p.on],par:p.par&&p.par.map(a=>[...a])};
+      const r=rec(slot);r.name=p.name;if(p.pv!=null){$('pv').value=p.pv;if(r.vb==null)r.vb=p.pv;}saveRecs();}
+    showPreset();setSolo(false);
+    if(typeof liveOn!=='undefined'&&liveOn&&liveFix[slot]&&(p&&p.pv)!==liveFix[slot].v){sendPV(liveFix[slot].v);liveMsg('Live-Korrektur wieder gesetzt: Patch VOL '+liveFix[slot].v);}
+    if(!slRun)amsg(p&&p.on?'Preset '+label(slot)+' gelesen.'+(p.pv!=null?' Patch VOL '+p.pv+'.':' Patch VOL eintragen, dann kann gepegelt werden.'):'Preset-Daten unvollständig gelesen – Solo-Erkennung für dieses Preset nicht aktiv.');
+  })();
+  slotJob=job;return job.p;
+}
+function onMsg(e){
+  const d=e.data;
+  if(isSx(d,0x12,0x08)&&d.length>=28&&d[14]===0x08)onSlot(((d[25]&15)<<4)|(d[26]&15));
+  else if(isSx(d,0x12,0x08)&&d.length>=28&&d[22]<=10)devEvent({t:'tog',b:d[22],on:d[24]!==0});
+  else if(isSx(d,0x12,0x10)&&d.length>=45){
+    let knob=true;for(let i=29;i<=36;i++)if(d[i])knob=false;
+    if(knob){const b=new Uint8Array([(d[37]<<4)|d[38],(d[39]<<4)|d[40],(d[41]<<4)|d[42],(d[43]<<4)|d[44]]);
+      devEvent({t:'par',b:d[22],p:d[24],v:new DataView(b.buffer).getFloat32(0,true)});}
+    else if(d[38]<=10)devEvent({t:'tog',b:d[38],on:d[40]!==0});
+  }
+  listeners.slice().forEach(l=>l(d));
+}
+$('mcon').addEventListener('click',async()=>{
+  if(!navigator.requestMIDIAccess){amsg('Dieser Browser kann kein MIDI. Bitte Chrome oder Edge nehmen.');return;}
+  let acc;
+  try{acc=await navigator.requestMIDIAccess({sysex:true});}catch(e){amsg('MIDI-Zugriff (SysEx) wurde abgelehnt. Im Browser erlauben und nochmal versuchen.');return;}
+  const pick=m=>[...m.values()].find(p=>/gp-?200|valeton/i.test(p.name||''))||null;
+  mIn=pick(acc.inputs);mOut=pick(acc.outputs);
+  if(!mIn||!mOut){amsg('GP-200 nicht gefunden. USB prüfen und die Valeton-Software schließen.');return;}
+  mIn.onmidimessage=onMsg;
+  $('pinfo').textContent='verbinde …';
+  try{
+    mOut.send(sx.identity());
+    const id=await waitMsgs(d=>isSx(d,0x12,0x08),1,2000);
+    if(!id.length)throw new Error('Keine Antwort vom Gerät');
+    mOut.send(sx.editor());await sleep(120);
+    mOut.send(sx.dump());
+    const ch=await waitMsgs(d=>isSx(d,0x12,0x4E),5,2500);
+    let slot=null;
+    if(ch.length){
+      ch.sort((a,b)=>(a[11]|(a[12]<<8))-(b[11]|(b[12]<<8)));
+      const dec=nibDec(ch.flatMap(c=>Array.from(c.slice(13,c.length-1))));
+      if(dec.length>=10)slot=dec[8]|(dec[9]<<8);
+    }
+    mOut.send(sx.version());await waitMsgs(d=>isSx(d,0x12,0x0A),1,1500);
+    ['auto','psave','pvFind','slStart','bkBtn','xfBtn','rsBtn'].forEach(id=>$(id).disabled=false);renderFix();
+    if(slot!=null&&slot<256)await onSlot(slot);else showPreset();
+    amsg('Verbunden mit '+mOut.name+'. Test: „+ 1“ drücken – der Patch VOL am Gerät sollte sich ändern.');
+  }catch(e){$('pinfo').textContent='Fehler';amsg('Verbindung fehlgeschlagen: '+e.message+'. Gerät neu einstecken und andere Editoren schließen.');}
+});
+function sendPV(v){
+  v=Math.max(0,Math.min(100,Math.round(v)));$('pv').value=v;
+  if(!mOut){amsg('Erst „GP-200 verbinden“.');return false;}
+  muteUntil=performance.now()+400;mOut.send(sx.vol(v));return true;
+}
+async function savePreset(noAsk){
+  if(!mOut||cur.slot==null){amsg('Aktuelles Preset unbekannt – bitte am Gerät einmal das Preset wechseln und zurück.');return false;}
+  if(!cur.name){cur.name=(await readName(cur.slot))||'';showPreset();}
+  if(!cur.name){amsg('Preset-Name konnte nicht gelesen werden – bitte am Gerät speichern.');return false;}
+  if(!noAsk&&!confirm('Preset '+label(cur.slot)+' „'+cur.name+'“ mit Patch VOL '+$('pv').value+' auf dem Gerät speichern?'))return false;
+  mOut.send(sx.save(cur.name,cur.slot));await sleep(350);if(live&&live.on)saved={name:cur.name,on:[...live.on],par:live.par.map(a=>[...a])};compare();
+  mOut.send(sx.change(cur.slot));
+  amsg('Gespeichert: '+label(cur.slot)+' „'+cur.name+'“ mit Patch VOL '+$('pv').value+'. Kurz am Gerät prüfen: kein „*“ mehr hinter dem Namen.');
+  if(cur.slot!=null){const r=rec(cur.slot);r.va=+$('pv').value;saveRecs();}
+  return true;
+}
+$('psave').addEventListener('click',()=>savePreset());
+$('pvm').addEventListener('click',()=>sendPV(+$('pv').value-1));
+$('pvp').addEventListener('click',()=>sendPV(+$('pv').value+1));
+$('pvs').addEventListener('click',()=>sendPV(+$('pv').value));
+try{$('asave').checked=localStorage.getItem('lufsAmpelAS')==='1';}catch(e){}
+$('asave').addEventListener('change',()=>{try{localStorage.setItem('lufsAmpelAS',$('asave').checked?'1':'0')}catch(e){}});
+
+// ===== Erweiterungen: Übersicht, Setliste, Backup, Übertragen, Solo-Check, Clip, Patch-VOL-Erkennung =====
+const today=()=>{const d=new Date();return String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+d.getFullYear();};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let recs={};try{recs=JSON.parse(localStorage.getItem('lufsAmpelRecs')||'{}');}catch(e){}
+function rec(s){return recs[s]||(recs[s]={slot:s,name:'',vb:null,va:null,lufs:null,solo:null,date:'',st:'offen'});}
+function saveRecs(){try{localStorage.setItem('lufsAmpelRecs',JSON.stringify(recs));}catch(e){}renderRecs();}
+const fmtS=v=>v==null?'–':(v>=0?'+':'')+fmt(v);
+function renderRecs(){
+  const rows=Object.values(recs).sort((a,b)=>a.slot-b.slot);
+  $('recCount').textContent=rows.length?rows.filter(r=>r.st==='eingepegelt').length+' von '+rows.length+' eingepegelt':'';
+  $('recBody').innerHTML=rows.length?rows.map(r=>'<tr><td class="num">'+label(r.slot)+'</td><td>'+esc(r.name)+'</td><td class="num r">'+(r.vb??'–')+'</td><td class="num r">'+(r.va??'–')+'</td><td class="num r">'+(r.lufs==null?'–':fmt(r.lufs))+'</td><td class="num r">'+fmtS(r.solo)+'</td><td class="num">'+esc(r.date||'–')+'</td><td><span class="st st-'+(r.st==='eingepegelt'?'ok':r.st==='offen'?'open':'warn')+'">'+esc(r.st)+'</span></td><td class="r">'+(r.vb!=null&&r.va!=null&&r.va!==r.vb?'<button class="mini" data-undo="'+r.slot+'">↺ '+r.vb+'</button>':'')+'</td></tr>').join(''):'<tr><td colspan="9" class="empty">Noch keine Presets gemessen. Verbinde das GP-200 und wähle ein Preset – es erscheint dann hier.</td></tr>';
+}
+$('recBody').addEventListener('click',async e=>{const b=e.target.closest('[data-undo]');if(!b)return;await undoSlot(+b.dataset.undo);});
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1000);}
+$('csvBtn').addEventListener('click',()=>{
+  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
+  const rows=[['Preset','Name','Patch VOL vorher','Patch VOL nachher','LUFS','Solo (dB)','Datum','Status']].concat(Object.values(recs).sort((a,b)=>a.slot-b.slot).map(r=>[label(r.slot),r.name,r.vb??'',r.va??'',r.lufs==null?'':fmt(r.lufs),r.solo==null?'':fmt(r.solo),r.date,r.st]));
+  download('LUFS-Ampel Presets '+today()+'.csv','﻿'+rows.map(r=>r.map(q).join(';')).join('\r\n'),'text/csv');
+});
+$('recClear').addEventListener('click',()=>{if(confirm('Übersicht komplett leeren? (Am Gerät ändert sich nichts.)')){recs={};saveRecs();}});
+
+// --- Patch VOL im Preset finden ---
+let pvPos=null;try{pvPos=JSON.parse(localStorage.getItem('lufsAmpelPvPos')||'null');}catch(e){}
+function pvOf(dec){
+  if(!pvPos||!dec||dec.length<pvPos.o+4)return null;
+  const raw=pvPos.t==='u8'?dec[pvPos.o]:new DataView(dec.buffer,dec.byteOffset).getFloat32(pvPos.o,true);
+  const v=Math.round(raw-pvPos.k);return v>=0&&v<=100?v:null;
+}
+function showPvPos(){$('pvPosInfo').textContent=pvPos?'Patch VOL wird automatisch gelesen.':'Patch VOL noch nicht automatisch lesbar – einmal „erkennen“ (Testpreset).';}
+function findPv(B1,B2,a,b){
+  const v1=new DataView(B1.buffer,B1.byteOffset),v2=new DataView(B2.buffer,B2.byteOffset);
+  for(let i=60;i<Math.min(B1.length,B2.length);i++){
+    if(B1[i]===B2[i])continue;
+    for(let j=i-3;j<=i;j++){if(j<0||j+4>B1.length)continue;const f1=v1.getFloat32(j,true),f2=v2.getFloat32(j,true);
+      if(isFinite(f1)&&isFinite(f2)&&Math.abs((f1-a)-(f2-b))<0.01&&Math.abs(f1-a)<=2)return{o:j,t:'f32',k:Math.round(f1-a)};}
+    if(B1[i]-a===B2[i]-b&&Math.abs(B1[i]-a)<=2)return{o:i,t:'u8',k:B1[i]-a};
+  }
+  return null;
+}
+$('pvFind').addEventListener('click',async()=>{
+  if(!mOut||cur.slot==null){amsg('Erst „GP-200 verbinden“ und am Gerät das Testpreset wählen.');return;}
+  const s=cur.slot;
+  if(!confirm('Patch-VOL-Erkennung mit Preset '+label(s)+' „'+cur.name+'“?\n\nDie App setzt dort Patch VOL auf 40 und 60, speichert jeweils, vergleicht die Daten und stellt danach den alten Wert wieder her. Nimm dafür ein Testpreset (z. B. 09-C).'))return;
+  busy(true);
+  try{
+    const P0=await readPreset(s);if(!P0||!P0.raw||P0.raw.length<912)throw new Error('Preset konnte nicht gelesen werden');
+    const step=async v=>{sendPV(v);await sleep(250);mOut.send(sx.save(P0.name,s));await sleep(400);mOut.send(sx.change(s));await sleep(500);return readPreset(s);};
+    amsg('Erkennung: Patch VOL 40 …');const P1=await step(40);
+    amsg('Erkennung: Patch VOL 60 …');const P2=await step(60);
+    if(!P1||!P2||!P1.raw||!P2.raw)throw new Error('Lesen nach dem Speichern fehlgeschlagen');
+    const pos=findPv(P1.raw,P2.raw,40,60);
+    if(!pos){amsg('Patch VOL nicht in den Preset-Daten gefunden. Entweder wurde nicht gespeichert (dann stimmt das Speichern per App bei dir nicht!) oder der Wert liegt woanders. Bitte am Gerät '+label(s)+' prüfen und Claude Bescheid sagen.');return;}
+    pvPos=pos;try{localStorage.setItem('lufsAmpelPvPos',JSON.stringify(pos));}catch(e){}
+    const orig=pvOf(P0.raw);
+    if(orig!=null){amsg('Gefunden. Stelle alten Wert '+orig+' wieder her …');await step(orig);}
+    showPvPos();await onSlot(s,true);
+    amsg('Patch VOL gefunden (Byte '+pos.o+', '+pos.t+'). Damit ist auch das Speichern bestätigt. '+(orig!=null?'Alter Wert '+orig+' ist wiederhergestellt.':'')+' Bitte am Gerät kurz prüfen, ob '+label(s)+' den alten Wert hat.');
+  }catch(e){amsg('Erkennung abgebrochen: '+e.message);}
+  finally{busy(false);}
+});
+
+// --- Rückgängig ---
+async function undoSlot(s){
+  const r=recs[s];if(!r||r.vb==null||!mOut)return amsg('Rückgängig geht nur mit verbundenem GP-200.');
+  if(!confirm('Preset '+label(s)+' „'+r.name+'“ auf den alten Patch VOL '+r.vb+' zurücksetzen und speichern?'))return;
+  busy(true);
+  try{if(cur.slot!==s){mOut.send(sx.change(s));await onSlot(s,true);}
+    sendPV(r.vb);await sleep(250);if(await savePreset(true)){r.va=r.vb;r.st='zurückgesetzt';r.date=today();saveRecs();}}
+  finally{busy(false);}
+}
+
+// --- Solo-Check ---
+let sAcc={slot:null,bE:0,bN:0,sE:0,sN:0};
+function onLevel(e,mom){
+  if(sAcc.slot!==cur.slot)sAcc={slot:cur.slot,bE:0,bN:0,sE:0,sN:0};
+  if(!isFinite(mom)||mom<-50||performance.now()-soloAt<800)return;
+  if(solo){sAcc.sE+=e;sAcc.sN++;}else{sAcc.bE+=e;sAcc.bN++;}
+  if(sAcc.sN>=30&&sAcc.bN>=30){
+    const d=10*Math.log10((sAcc.sE/sAcc.sN)/(sAcc.bE/sAcc.bN)),want=+$('soloOff').value||0;
+    $('soloDiff').textContent=fmtS(d)+' dB (Ziel '+fmtS(want)+')';
+    $('soloDiff').className='num '+(Math.abs(d-want)<=(+$('tol').value||1)?'ok':'warn');
+    if(cur.slot!=null&&(!recs[cur.slot]||recs[cur.slot].solo==null||Math.abs(recs[cur.slot].solo-d)>0.2)){rec(cur.slot).solo=Math.round(d*10)/10;saveRecs();}
+  }else{$('soloDiff').textContent='Solo + Grundsound je 3 s spielen';$('soloDiff').className='';}
+}
+
+// --- Übersteuerung ---
+let peakHold=-Infinity,clipUntil=0;const pbuf=new Float32Array(2048);
+function peakCheck(){
+  if(!rawAn)return;let p=0;
+  rawAn.forEach(a=>{a.getFloatTimeDomainData(pbuf);for(let i=0;i<pbuf.length;i++){const x=Math.abs(pbuf[i]);if(x>p)p=x;}});
+  const db=p>0?20*Math.log10(p):-Infinity;
+  peakHold=Math.max(db,peakHold-0.3);if(p>=0.989)clipUntil=performance.now()+2500;
+}
+
+// --- Busy-Status ---
+function busy(on){['auto','psave','pvFind','slStart','bkBtn','xfBtn','rsBtn'].forEach(id=>{const el=$(id);if(el&&!(on===false&&!mOut))el.disabled=on;});}
+
+// --- Auto-Pegeln (wiederverwendbar) ---
+async function autoLevel(o={}){
+  // Sicherungen: max. Abstand zum Startwert (cap), Untergrenze (floor), kleine Schritte,
+  // Plausibilitätsprüfung vor dem ersten Eingriff, Wirkungskontrolle, Rücksetzen bei Fehler.
+  const t=+$('target').value,tol=+$('tol').value||1,maxStep=o.maxStep||6,maxIter=o.maxIter||12;
+  const cap=o.cap||20,floor=o.floor!=null?o.floor:10,maxDiff=o.maxDiff||6;
+  let v=+$('pv').value,k=null,prev=null,quiet=0,skips=0,ok=false,why='',first=true,noResp=0,info='';
+  const v0=v,lo=Math.max(Math.min(floor,v0),v0-cap,0),hi=Math.min(100,v0+cap);
+  if(cur.slot!=null&&!o.live){const r=rec(cur.slot);if(r.vb==null)r.vb=v;if(!r.name)r.name=cur.name;}
+  running=true;if(!o.live)sendPV(v);
+  for(let i=0;i<maxIter&&running;i++){
+    if(solo){amsg('Solo aktiv – Pegeln pausiert, bis CTRL wieder aus ist …');let w=0;while(solo&&running&&w++<600)await sleep(200);if(!running)break;}
+    blocks=[];soloTouched=false;amsg('Messe … (Durchgang '+(i+1)+', Patch VOL '+v+') – weiterspielen');
+    await sleep(3500);if(!running)break;
+    if(soloTouched||solo){if(++skips>40){why='solo';break;}i--;continue;}
+    if(!isFinite(curMom)||curMom<-60){
+      if(v!==v0){why='signal';info='Signal nach Änderung auf '+v+' weg';break;}   // sofort zurück
+      if(++quiet>3){why='signal';break;}i--;continue;}
+    const L=curST,diff=L-t;
+    if(first){first=false;
+      if(Math.abs(diff)>maxDiff){why='far';info=fmtS(diff)+' LU';break;}}
+    if(Math.abs(diff)<=tol/2){ok=true;break;}
+    if(prev&&v!==prev.v){
+      const r=(L-prev.L)/(v-prev.v);
+      if(r>0.05)k=Math.min(r,3);
+      if(!(r>0.05)){if(++noResp>=2){why='noresp';break;}}else noResp=0;
+    }
+    let step=k?Math.round(-diff/k):(diff>0?-2:2);
+    if(step===0)step=diff>0?-1:1;
+    step=Math.max(-maxStep,Math.min(maxStep,step));
+    const nv=Math.max(lo,Math.min(hi,v+step));
+    if(nv===v){why='limit';break;}
+    prev={v,L};v=nv;sendPV(v);
+  }
+  const aborted=!running&&!ok&&!why;running=false;
+  // bei Fehler oder Abbruch: alter Wert zurück. Live: an der Grenze/nach max. Schritten den besten Wert behalten
+  const keep=o.live&&!aborted&&(why==='limit'||why==='');
+  if(!ok&&!keep&&v!==v0){sendPV(v0);v=v0;}
+  if(cur.slot!=null&&!o.live){const r=rec(cur.slot);
+    if(ok){r.va=v;r.lufs=Math.round(curST*10)/10;r.st='eingepegelt';r.date=today();}
+    else if(!aborted){r.st={limit:'Grenze erreicht',signal:'Signal weg',far:'Ziel prüfen',noresp:'keine Wirkung',solo:'nur Solo'}[why]||'nicht getroffen';r.date=today();}
+    saveRecs();}
+  return{ok,v,why,aborted,info};
+}
+function whyText(r){
+  return{far:'Preset liegt '+r.info+' neben dem Ziel – viel zu weit für Feinjustage. Nichts verändert. Stimmen Ziel und Korrektur? (Ziel = Wert, den die App bei einem bereits eingepegelten Preset zeigt.)',
+    limit:'Sicherheitsgrenze erreicht (max. ±20 vom Startwert, nie unter 10). Alter Patch VOL '+r.v+' wiederhergestellt. Preset von Hand prüfen.',
+    signal:(r.info?r.info+'. ':'Kein Signal. ')+'Alter Patch VOL '+r.v+' wiederhergestellt.',
+    noresp:'Patch VOL ändert die Lautstärke kaum oder falsch herum. Alter Wert '+r.v+' wiederhergestellt. Bitte Claude Bescheid geben.',
+    solo:'Nur Solo gemessen – nichts verändert.'}[r.why]||'Nicht ganz getroffen. Alter Patch VOL '+r.v+' wiederhergestellt.';
+}
+$('auto').addEventListener('click',async()=>{
+  if(running){running=false;return;}
+  if(!timer){amsg('Erst oben auf „Start“ klicken, damit gemessen wird.');return;}
+  if(!mOut){amsg('Erst „GP-200 verbinden“.');return;}
+  $('auto').textContent='Abbrechen';$('auto').className='stop';
+  let r=await autoLevel();
+  if(r.why==='far'&&confirm('Das Preset liegt '+r.info+' neben dem Ziel.\n\nOK = trotzdem einpegeln\nAbbrechen = nichts ändern und Ziel/Korrektur prüfen'))r=await autoLevel({maxDiff:99});
+  $('auto').textContent='Auto-Pegeln';$('auto').className='go';
+  if(r.ok){if($('asave').checked)await savePreset();else amsg('Fertig: Patch VOL = '+r.v+'. Jetzt „Speichern“ drücken (oder am Gerät speichern).');}
+  else if(r.aborted)amsg('Abgebrochen. Alter Patch VOL '+r.v+' wiederhergestellt.');
+  else amsg(whyText(r));
+});
+
+// --- Setliste ---
+function parseSlots(txt){
+  const out=[];
+  txt.split(/[,;\n]+/).forEach(part=>{
+    const m=[...part.matchAll(/(\d{1,2})\s*-?\s*([a-d])/gi)].map(x=>(+x[1]-1)*4+'ABCD'.indexOf(x[2].toUpperCase()));
+    if(m.length===1)out.push(m[0]);
+    else if(m.length>=2){const a=Math.min(m[0],m[1]),b=Math.max(m[0],m[1]);for(let s=a;s<=b;s++)out.push(s);}
+  });
+  return[...new Set(out)].filter(s=>s>=0&&s<256);
+}
+try{const s=localStorage.getItem('lufsAmpelSL');if(s)$('slList').value=s;}catch(e){}
+// Preset-Anzahl in den Block-Knöpfen immer aus der echten Auswahl berechnen
+document.querySelectorAll('#slPick [data-sl]').forEach(b=>{const n=parseSlots(b.dataset.sl).length,sm=b.querySelector('small');if(!sm)return;
+  sm.textContent=b.dataset.sl.includes(',')?'Strat + LTD':b.dataset.sl.replace('–',' – ');
+  let c=b.querySelector('.cnt');if(!c){c=document.createElement('em');c.className='cnt';b.appendChild(c);}c.textContent=n;c.title=n+' Presets';});
+$('slList').addEventListener('change',()=>{try{localStorage.setItem('lufsAmpelSL',$('slList').value)}catch(e){}});
+let slRun=false,slWait=null,slStopMsg=false;
+const waitNext=()=>new Promise(r=>{slWait=r;$('slNext').disabled=false;});
+$('slNext').addEventListener('click',()=>{if(slWait){const r=slWait;slWait=null;$('slNext').disabled=true;r('next');}});
+$('slSkip').addEventListener('click',()=>{if(slWait){const r=slWait;slWait=null;$('slNext').disabled=true;r('skip');}else{running=false;slSkipFlag=true;}});
+$('slStop').addEventListener('click',()=>{slRun=false;running=false;if(slWait){const r=slWait;slWait=null;r('stop');}});
+let slSkipFlag=false;
+$('slStart').addEventListener('click',async()=>{
+  if(slRun)return;
+  const list=parseSlots($('slList').value);
+  if(!list.length){amsg('Keine gültigen Presets in der Setliste (Beispiel: 01-A–08-B, 21-A–28-B).');return;}
+  if(!timer){amsg('Erst oben auf „Start“ klicken, damit gemessen wird.');return;}
+  if(!mOut){amsg('Erst „GP-200 verbinden“.');return;}
+  const autoSave=$('slSave').checked;
+  if(!(await window.lufsPreflight(list.length+' Presets ('+label(list[0])+' bis '+label(list[list.length-1])+')'+(autoSave?' werden nacheinander eingepegelt und jeweils gespeichert.':' werden nacheinander eingepegelt (ohne automatisches Speichern).'))))return;
+  slRun=true;$('slStart').disabled=true;$('slStop').disabled=false;$('slSkip').disabled=false;
+  let done=0;
+  for(let i=0;i<list.length&&slRun;i++){
+    const s=list[i];slSkipFlag=false;
+    $('slProg').style.width=(i/list.length*100)+'%';
+    $('slNow').textContent=(i+1)+' / '+list.length+' · '+label(s);
+    mOut.send(sx.change(s));await onSlot(s,true);
+    $('slNow').textContent=(i+1)+' / '+list.length+' · '+label(s)+' „'+cur.name+'“';
+    if(pvOf(saved&&saved.raw)==null){amsg('Patch VOL für '+label(s)+' oben eintragen, dann „Weiter“.');const a=await waitNext();if(a==='stop')break;if(a==='skip')continue;}
+    amsg('Jetzt „'+cur.name+'“ spielen …');
+    let w=0;while(slRun&&!slSkipFlag&&(!isFinite(curMom)||curMom<-50)&&w++<600)await sleep(100);
+    if(!slRun)break;if(slSkipFlag)continue;
+    let r=await autoLevel();
+    if(!slRun)break;if(slSkipFlag||r.aborted)continue;
+    if(r.why==='far'&&slRun&&confirm(label(s)+' „'+cur.name+'“ liegt '+r.info+' neben dem Ziel.\n\nOK = trotzdem einpegeln (z. B. wenn das Preset noch nie eingepegelt war)\nAbbrechen = Setliste anhalten und Ziel/Korrektur prüfen')){
+      r=await autoLevel({maxDiff:99});if(!slRun)break;if(slSkipFlag||r.aborted)continue;}
+    if(r.why==='far'||r.why==='noresp'){amsg('Setliste angehalten bei '+label(s)+': '+whyText(r));slStopMsg=true;break;}
+    if(r.ok){if(autoSave)await savePreset(true);done++;}
+    if(!r.ok||!autoSave){amsg((r.ok?'Fertig: Patch VOL '+r.v+'. ':whyText(r)+' ')+(autoSave||!r.ok?'':'Speichern, wenn gewünscht, dann ')+'„Weiter“ für das nächste Preset.');const a=await waitNext();if(a==='stop')break;}
+  }
+  $('slProg').style.width='100%';slRun=false;running=false;
+  $('slStart').disabled=false;$('slStop').disabled=true;$('slSkip').disabled=true;$('slNext').disabled=true;
+  await sleep(1500);if(slStopMsg){slStopMsg=false;$('slNow').textContent='angehalten';return;}amsg('Setliste beendet: '+done+' Preset(s) eingepegelt. Übersicht unten.');$('slNow').textContent='fertig · '+done+' eingepegelt';
+});
+
+// --- Backup ---
+$('bkBtn').addEventListener('click',async()=>{
+  if(!mOut){amsg('Erst „GP-200 verbinden“.');return;}
+  const list=parseSlots($('bkList').value);if(!list.length){amsg('Backup-Bereich ungültig.');return;}
+  busy(true);const back=cur.slot;const out=[];
+  try{for(let i=0;i<list.length;i++){
+      $('bkInfo').textContent='Lese '+label(list[i])+' ('+(i+1)+'/'+list.length+') …';
+      const p=await readPreset(list[i]);
+      if(p&&p.raw)out.push({slot:list[i],label:label(list[i]),name:p.name,patchVol:pvOf(p.raw),data:Array.from(p.raw,b=>b.toString(16).padStart(2,'0')).join('')});
+    }
+    download('GP-200 Backup '+today()+'.json',JSON.stringify({app:'LUFS-Ampel',device:mOut.name,date:new Date().toISOString(),presets:out},null,1),'application/json');
+    $('bkInfo').textContent=out.length+' Presets gesichert'+(pvPos?' (inkl. Patch VOL)':'')+'.';
+  }finally{busy(false);if(back!=null)cur.slot=back;}
+});
+
+// --- Patch VOL übertragen (zweites Gerät) / aus Backup wiederherstellen ---
+async function applyVols(items,title){
+  if(!mOut){amsg('Erst das Ziel-GP-200 verbinden.');return;}
+  if(!items.length){amsg('Nichts zu übertragen.');return;}
+  if(!confirm(title+'\n\n'+items.length+' Presets bekommen ihren Patch VOL und werden gespeichert. Presets, deren Name auf diesem Gerät anders ist, werden übersprungen.'))return null;
+  busy(true);let ok=0,skip=[],skipS=[];
+  try{for(const it of items){
+      $('xfInfo').textContent='Übertrage '+label(it.slot)+' …';
+      mOut.send(sx.change(it.slot));await onSlot(it.slot,true);
+      if(it.name&&cur.name.trim()!==it.name.trim()){skip.push(label(it.slot));skipS.push(it.slot);continue;}
+      sendPV(it.v);await sleep(250);if(await savePreset(true))ok++;
+    }}finally{busy(false);}
+  $('xfInfo').textContent=ok+' übertragen'+(skip.length?', übersprungen (Name anders): '+skip.join(', '):'')+'.';
+  return{ok,skip:skipS};
+}
+$('xfBtn').addEventListener('click',()=>applyVols(Object.values(recs).filter(r=>r.va!=null&&r.st==='eingepegelt').sort((a,b)=>a.slot-b.slot).map(r=>({slot:r.slot,name:r.name,v:r.va})),'Eingepegelte Werte aus der Übersicht auf das verbundene Gerät übertragen?'));
+$('rsBtn').addEventListener('click',()=>$('rsFile').click());
+$('rsFile').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  let j;try{j=JSON.parse(await f.text());}catch(err){amsg('Datei ist kein LUFS-Ampel-Backup.');return;}
+  const items=(j.presets||[]).filter(p=>Number.isInteger(p.slot)&&Number.isInteger(p.patchVol)&&p.patchVol>=0&&p.patchVol<=100).map(p=>({slot:p.slot,name:String(p.name||''),v:p.patchVol}));
+  if(!items.length){amsg('Im Backup stehen keine Patch-VOL-Werte (Backup wurde vor der Patch-VOL-Erkennung gemacht).');return;}
+  applyVols(items,'Patch VOL aus Backup vom '+(j.date||'').slice(0,10)+' wiederherstellen?');
+});
+// --- Live-Ansicht ---
+let liveOn=false,wake=null,gig=[],gAcc=null;
+try{gig=JSON.parse(localStorage.getItem('lufsAmpelGig')||'[]');}catch(e){}
+const saveGig=()=>{try{localStorage.setItem('lufsAmpelGig',JSON.stringify(gig.slice(-500)));}catch(e){}};
+async function getWake(){try{if(liveOn&&navigator.wakeLock)wake=await navigator.wakeLock.request('screen');}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')getWake();});
+function closeGigSong(){
+  if(gAcc&&gAcc.N>=50){const L=-0.691+10*Math.log10(gAcc.E/gAcc.N)+(+$('off').value||0);
+    gig.push({time:new Date(gAcc.t0).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),date:today(),slot:gAcc.slot,name:gAcc.name,fix:liveFix[gAcc.slot]?liveFix[gAcc.slot].v:'',lufs:Math.round(L*10)/10,dur:Math.round((Date.now()-gAcc.t0)/1000)});saveGig();}
+  gAcc=null;
+}
+function gigLevel(e,mom){
+  if(!liveOn)return;
+  if(!gAcc||gAcc.slot!==cur.slot){closeGigSong();gAcc={slot:cur.slot,name:cur.name,E:0,N:0,t0:Date.now()};}
+  if(!gAcc.name&&cur.name)gAcc.name=cur.name;
+  if(isFinite(mom)&&mom>-50&&!solo&&performance.now()-soloAt>800){gAcc.E+=e;gAcc.N++;
+    if(!wAcc||wAcc.slot!==cur.slot)wAcc={slot:cur.slot,E:0,N:0,no:false};
+    if(!running){wAcc.E+=e;wAcc.N++;}}
+}
+// --- Live-Wächter ---
+let wAcc=null;
+try{const w=JSON.parse(localStorage.getItem('lufsAmpelW')||'{}');if(w.on!=null)$('wOn').checked=w.on;if(w.th)$('wTh').value=w.th;if(w.sec)$('wSec').value=w.sec;}catch(e){}
+['wOn','wTh','wSec'].forEach(id=>$(id).addEventListener('change',()=>{try{localStorage.setItem('lufsAmpelW',JSON.stringify({on:$('wOn').checked,th:$('wTh').value,sec:$('wSec').value}));}catch(e){}}));
+function wReset(keepNo){const no=keepNo&&wAcc?wAcc.no:false;wAcc={slot:cur.slot,E:0,N:0,no};hideAsk();}
+function hideAsk(){$('lvAsk').hidden=true;}
+function wCheck(){
+  if(!liveOn||!$('wOn').checked||running||!wAcc||wAcc.slot!==cur.slot||wAcc.no){hideAsk();return;}
+  const need=Math.max(10,+$('wSec').value||30)*10,th=Math.max(1,+$('wTh').value||2);
+  if(wAcc.N<need){hideAsk();return;}
+  const L=-0.691+10*Math.log10(wAcc.E/wAcc.N)+(+$('off').value||0),d=L-(+$('target').value);
+  if(Math.abs(d)<th){hideAsk();return;}
+  const s=Math.round(wAcc.N/10),t=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  const can=mOut&&cur.slot!=null&&saved&&(saved.pv!=null||liveFix[cur.slot]);
+  $('lvAskT').innerHTML=esc((cur.name||'Dieser Song')+' ist seit '+t+' '+fmtS(d)+' LU '+(d>0?'zu laut':'zu leise'))+'<br>'+(can?'Nachpegeln?':'')+'<small>'+(can?'Ja = sanft nachregeln (max. ±10, nicht gespeichert) · Nein = für diesen Song nicht mehr fragen':(NOMIDI?'Notieren und nach der Probe am PC nachpegeln · Nein = für diesen Song nicht mehr fragen':'Nachpegeln nicht möglich (Patch VOL unbekannt oder GP-200 nicht verbunden)'))+'</small>';
+  $('lvYes').hidden=!can;$('lvAsk').hidden=false;
+}
+setInterval(wCheck,500);
+$('lvYes').addEventListener('click',()=>{hideAsk();liveFixRun();});
+$('lvNo').addEventListener('click',()=>{if(wAcc)wAcc.no=true;hideAsk();liveMsg('Wächter: für diesen Song stumm.');});
+function nextInList(){
+  const list=parseSlots($('slList').value),i=list.indexOf(cur.slot);
+  if(i<0||i+1>=list.length)return'';
+  const n=list[i+1];return'Als Nächstes: '+label(n)+(recs[n]&&recs[n].name?' „'+recs[n].name+'“':'');
+}
+function liveRender(){
+  if(!liveOn)return;
+  const cls=$('disp').className.replace('disp','').trim();
+  {const lv=$('live');lv.classList.add('show');['red','green','blue'].forEach(c=>lv.classList.toggle(c,cls===c));}
+  $('lvState').textContent=$('state').textContent;$('lvVal').textContent=$('val').textContent;$('lvDiff').textContent=$('diff').textContent;
+  $('lvMark').style.left=$('mark').style.left;
+  $('lvPreset').textContent=cur.slot!=null?label(cur.slot):NOMIDI?'Mess-Modus':(mOut?'GP-200 verbunden':'GP-200 nicht verbunden');
+  $('lvName').textContent=cur.name||(cur.slot!=null?'…':'Kein Preset');
+  $('lvNext').textContent=cur.slot!=null?nextInList():'';
+  if(gAcc&&gAcc.N>=30){const L=-0.691+10*Math.log10(gAcc.E/gAcc.N)+(+$('off').value||0),d=L-(+$('target').value);$('lvAvg').textContent=fmt(L);$('lvAvgD').textContent=fmtS(d)+' LU zum Ziel';}else{$('lvAvg').textContent='–';$('lvAvgD').textContent='';}
+  const s=gAcc?Math.floor((Date.now()-gAcc.t0)/1000):0;$('lvTime').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  $('lvSolo').className='lv-box lv-flag'+(solo?' solo-on':'');
+  $('lvClip').className='lv-box lv-flag'+(performance.now()<clipUntil?' clip-on':'');
+}
+setInterval(liveRender,150);
+let songNo=1;
+if(NOMIDI){cur.name='Song 1';}
+$('lvSong').addEventListener('click',()=>{closeGigSong();songNo++;cur.name='Song '+songNo;wReset(false);liveMsg('');const n=$('lvName');n.classList.remove('swap');void n.offsetWidth;n.classList.add('swap');});
+$('ipadGo').addEventListener('click',()=>$('liveBtn').click());
+$('liveBtn').addEventListener('click',async()=>{
+  if(slRun||running){if(!confirm('Setliste/Auto-Pegeln läuft – für die Live-Ansicht beenden?'))return;slRun=false;running=false;if(slWait){const r=slWait;slWait=null;r('stop');}}
+  liveOn=true;$('live').classList.add('show');
+  try{const el=document.documentElement;if(el.requestFullscreen)el.requestFullscreen().catch(()=>{});else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen();}catch(e){}
+  getWake();liveRender();
+  if(!timer){$('state').textContent='Starte Audio …';liveMsg('Bitte Mikrofonzugriff erlauben, falls gefragt.');
+    const ok=await start();
+    if(ok===false||!timer){$('state').textContent='Kein Audio';return;}
+    liveMsg('');}
+});
+function exitLive(){if(running)running=false;liveOn=false;closeGigSong();$('live').classList.remove('show','red','green','blue','lvsolo','lvclip','flash');try{if(document.fullscreenElement)document.exitFullscreen();}catch(e){}try{wake&&wake.release();}catch(e){}wake=null;}
+$('lvExit').addEventListener('click',exitLive);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&liveOn)exitLive();});
+function gigCsv(){
+  closeGigSong();
+  if(!gig.length){alert('Noch kein Gig-Protokoll – es entsteht in der Live-Ansicht (pro Preset ab ca. 5 s Spielzeit).');return;}
+  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
+  const rows=[['Datum','Uhrzeit','Preset','Name','LUFS (ohne Solo)','Abweichung zum Ziel','Dauer (s)','Live-Korrektur Patch VOL']].concat(gig.map(g=>[g.date,g.time,g.slot==null?'–':label(g.slot),g.name,fmt(g.lufs),fmtS(g.lufs-(+$('target').value)),g.dur,g.fix??'']));
+  download('Gig-Protokoll '+today()+'.csv','﻿'+rows.map(r=>r.map(q).join(';')).join('\r\n'),'text/csv');
+}
+$('lvLog').addEventListener('click',gigCsv);
+// --- Live-Notfall-Nachpegeln ---
+let liveFix={};try{liveFix=JSON.parse(localStorage.getItem('lufsAmpelFix')||'{}');}catch(e){}
+const saveFix=()=>{try{localStorage.setItem('lufsAmpelFix',JSON.stringify(liveFix));}catch(e){}renderFix();};
+function liveMsg(t){$('lvFixInfo').textContent=t;}
+function renderFix(){const n=Object.keys(liveFix).length;$('lfApply').textContent='Live-Korrekturen übernehmen'+(n?' ('+n+')':'');$('lfApply').disabled=!n||!mOut;}
+$('lvFix').addEventListener('click',()=>liveFixRun());
+async function liveFixRun(){
+  if(running){running=false;liveMsg('Abgebrochen.');return;}
+  if(!mOut||cur.slot==null){liveMsg('GP-200 nicht verbunden – Nachpegeln nicht möglich.');return;}
+  if(saved==null||saved.pv==null&&!liveFix[cur.slot]){liveMsg('Patch VOL dieses Presets unbekannt – erst „Patch VOL erkennen“ (vor dem Gig).');return;}
+  const s=cur.slot,start=liveFix[s]?liveFix[s].v:saved.pv;$('pv').value=start;
+  $('lvFix').textContent='Abbrechen';$('lvFix').className='lv-fix run';
+  liveMsg('Pegle sanft nach (max. ±10, Schritte ≤3) … einfach weiterspielen');
+  const r=await autoLevel({live:true,maxStep:3,maxIter:10,cap:10,maxDiff:99});
+  $('lvFix').textContent='Nachpegeln';$('lvFix').className='lv-fix';
+  if(cur.slot!==s)return;
+  if(r.v!==saved.pv){liveFix[s]={slot:s,name:cur.name,v:r.v,from:saved.pv};saveFix();}
+  liveMsg((r.ok?'Passt: ':r.aborted?'Abgebrochen bei ':r.why==='noresp'?'Keine Wirkung am Pegel – Eingang prüfen. ':r.why==='signal'?'Signal weg – zurückgesetzt. ':r.why==='solo'?'Nur Solo gespielt – nichts geändert. ':r.why==='limit'?'Sicherheitsgrenze ±10 erreicht – Preset nach dem Gig prüfen: ':'Bestmöglich: ')+'Patch VOL '+saved.pv+' → '+r.v+'. Nicht gespeichert – gilt für diesen Gig, nach dem Gig übernehmen.');
+  wReset(true);
+}
+$('lfApply').addEventListener('click',()=>{
+  const items=Object.values(liveFix).map(f=>({slot:f.slot,name:f.name,v:f.v}));
+  applyVols(items,'Live-Korrekturen dauerhaft speichern?\n'+items.map(f=>label(f.slot)+' '+f.name+': '+f.v).join('\n')).then(res=>{
+    if(!res)return;
+    for(const f of items){if(res.skip.includes(f.slot))continue;const r=rec(f.slot);if(r.vb==null)r.vb=liveFix[f.slot].from;r.va=f.v;r.st='live korrigiert';r.date=today();}
+    saveRecs();for(const f of items)if(!res.skip.includes(f.slot))delete liveFix[f.slot];saveFix();});
+});
+renderFix();
+$('gigBtn').addEventListener('click',gigCsv);
+$('gigClear').addEventListener('click',()=>{if(confirm('Gig-Protokoll löschen?')){gig=[];saveGig();}});
+
+renderRecs();showPvPos();
+$('undoAll').addEventListener('click',async()=>{
+  $('undoAll').closest('details').open=false;
+  const items=Object.values(recs).filter(r=>r.vb!=null&&r.va!=null&&r.va!==r.vb).sort((a,b)=>a.slot-b.slot).map(r=>({slot:r.slot,name:r.name,v:r.vb}));
+  if(!items.length){amsg('Nichts zurückzusetzen – kein Preset wurde verändert.');return;}
+  const res=await applyVols(items,'Alle '+items.length+' veränderten Presets auf ihren alten Patch VOL zurücksetzen und speichern?\n'+items.map(f=>label(f.slot)+' '+f.name+': '+f.v).join('\n'));
+  if(!res)return;
+  for(const f of items){if(res.skip.includes(f.slot))continue;const r=recs[f.slot];r.va=r.vb;r.st='zurückgesetzt';r.date=today();}
+  saveRecs();amsg(res.ok+' Preset(s) zurückgesetzt'+(res.skip.length?', übersprungen (Name anders): '+res.skip.map(label).join(', '):'')+'.');
+});
+$('pv').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();sendPV(+$('pv').value);}});
+$('pv').addEventListener('change',()=>{if(mOut)sendPV(+$('pv').value);});
+window.__lufs={get curST(){return curST},get rawAn(){return rawAn},get mom(){return curMom},get solo(){return solo},get cur(){return cur},parseSlots,label,get recs(){return recs},get liveOn(){return liveOn},get slList(){return $('slList').value},get slRun(){return slRun},get running(){return running}};
+
+if(navigator.mediaDevices)navigator.mediaDevices.addEventListener?.('devicechange',listDevices);
+else $('msg').innerHTML='<span class="err">Dieser Browser kann keine Audio-Eingänge lesen. Bitte Chrome oder Edge nehmen.</span>';
+setInterval(()=>{
+  const a=!!timer;$('ledA').className='led'+(a?' on':'');$('chipA').textContent=a?(ctx?Math.round(ctx.sampleRate/100)/10+' kHz':'an'):'aus';
+  $('ledM').className='led'+(mOut?' on':'');
+  $('soloBox').classList.toggle('on',solo);$('soloInfo').style.color='';
+  const clip=performance.now()<clipUntil;$('ledP').className='led'+(clip?' clip':a&&isFinite(peakHold)&&peakHold>-60?' on':'');$('chipP').textContent=clip?'CLIP':a&&isFinite(peakHold)&&peakHold>-60?fmt(peakHold)+' dBFS':'–';
+},250);
+}
+</script>
+<script>
+{ // Design: LED-Ketten, analoges VU-Meter, Drehregler, Logo, Hintergrund
+const $=id=>document.getElementById(id);
+const N=49,zone=i=>{const p=i/(N-1);return p<0.4?'var(--blue)':p<=0.6?'var(--green)':'var(--red)';};
+const meters=[];
+document.querySelectorAll('.meter').forEach(m=>{
+  const l=document.createElement('div');l.className='leds';
+  l.innerHTML=Array.from({length:N},(_,i)=>'<i style="--c:'+zone(i)+'"'+(i===(N-1)/2?' class="mid"':'')+'></i>').join('');
+  m.appendChild(l);meters.push({mark:m.querySelector('.mark'),leds:[...l.children]});
+});
+// --- VU-Meter ---
+const disp=$('disp'),PX=170,PY=232,RS=168,AMAX=50;
+const ang=d=>Math.max(-AMAX-4,Math.min(AMAX+4,d/6*AMAX));
+const pt=(a,r)=>[PX+r*Math.sin(a*Math.PI/180),PY-r*Math.cos(a*Math.PI/180)];
+const arc=(d1,d2,r)=>{const[a,b]=pt(ang(d1),r),[c,e]=pt(ang(d2),r);return'M'+a.toFixed(1)+' '+b.toFixed(1)+' A'+r+' '+r+' 0 0 1 '+c.toFixed(1)+' '+e.toFixed(1);};
+let ticks='';
+for(let d=-6;d<=6;d+=0.5){const major=Number.isInteger(d),[x1,y1]=pt(ang(d),RS-(major?14:8)),[x2,y2]=pt(ang(d),RS);
+  ticks+='<line x1="'+x1.toFixed(1)+'" y1="'+y1.toFixed(1)+'" x2="'+x2.toFixed(1)+'" y2="'+y2.toFixed(1)+'" stroke="'+(d>1?'#b3261e':'#1c1712')+'" stroke-width="'+(major?2:1)+'"/>';
+  if([-6,-4,-2,-1,0,1,2,4,6].includes(d)){const[tx,ty]=pt(ang(d),RS-28);ticks+='<text x="'+tx.toFixed(1)+'" y="'+(ty+4).toFixed(1)+'" text-anchor="middle" font-size="'+(d===0?15:12)+'" font-weight="'+(d===0?800:600)+'" fill="'+(d>1?'#b3261e':'#1c1712')+'">'+(d>0?'+':'')+d+'</text>';}}
+const vu=document.createElement('div');vu.className='vu';
+vu.innerHTML='<svg viewBox="0 0 340 214" aria-hidden="true"><defs>'+
+ '<linearGradient id="vuFace" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3cf"/><stop offset=".55" stop-color="#f1d79a"/><stop offset="1" stop-color="#d9b26a"/></linearGradient>'+
+ '<radialGradient id="vuLamp" cx=".5" cy="1" r=".9"><stop offset="0" stop-color="#fff8e0" stop-opacity=".9"/><stop offset="1" stop-color="#fff8e0" stop-opacity="0"/></radialGradient>'+
+ '<linearGradient id="vuGlass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="#fff" stop-opacity=".08"/><stop offset=".36" stop-color="#fff" stop-opacity="0"/></linearGradient>'+
+ '<linearGradient id="vuBezel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4c413a"/><stop offset=".5" stop-color="#1d1815"/><stop offset="1" stop-color="#39302a"/></linearGradient>'+
+ '<clipPath id="vuClip"><rect x="14" y="14" width="312" height="186" rx="12"/></clipPath></defs>'+
+ '<rect x="2" y="2" width="336" height="210" rx="20" fill="url(#vuBezel)" stroke="#5e524a"/>'+
+ '<rect x="12" y="12" width="316" height="190" rx="13" fill="#000"/>'+
+ '<g clip-path="url(#vuClip)"><rect x="14" y="14" width="312" height="186" fill="url(#vuFace)"/>'+
+ '<rect class="vu-tint" x="14" y="14" width="312" height="186"/>'+
+ '<ellipse cx="170" cy="210" rx="190" ry="120" fill="url(#vuLamp)"/>'+
+ '<path d="'+arc(-6,-1,RS+6)+'" stroke="#2f5fd0" stroke-width="5" fill="none" opacity=".75"/>'+
+ '<path d="'+arc(-1,1,RS+6)+'" stroke="#1e9b57" stroke-width="5" fill="none"/>'+
+ '<path d="'+arc(1,6.4,RS+6)+'" stroke="#c4271f" stroke-width="5" fill="none"/>'+
+ '<path d="'+arc(-6.4,6.4,RS)+'" stroke="#1c1712" stroke-width="1.2" fill="none"/>'+ticks+
+ '<text x="170" y="128" text-anchor="middle" font-size="22" font-weight="800" fill="#1c1712" letter-spacing="2">LU</text>'+
+ '<text x="170" y="146" text-anchor="middle" font-size="9" font-weight="600" fill="#5a4a33" letter-spacing="1.5">ZUM ZIEL</text>'+
+ '<g id="vuNeedle"><line x1="'+PX+'" y1="'+PY+'" x2="'+PX+'" y2="'+(PY-RS-6)+'" stroke="#1a1410" stroke-width="2.4" stroke-linecap="round"/><line x1="'+PX+'" y1="'+(PY-RS+30)+'" x2="'+PX+'" y2="'+(PY-RS-6)+'" stroke="#d12a20" stroke-width="2.4" stroke-linecap="round"/></g>'+
+ '<rect x="14" y="170" width="312" height="40" fill="#1c1714"/><rect x="14" y="170" width="312" height="2" fill="#000" opacity=".5"/>'+
+ '<circle cx="'+PX+'" cy="'+PY+'" r="22" fill="#0c0e12"/>'+
+ '<rect x="14" y="14" width="312" height="186" fill="url(#vuGlass)"/></g>'+
+ '<circle class="vu-peak" cx="300" cy="186" r="6"/><text x="282" y="190" text-anchor="end" font-size="9" font-weight="700" fill="#a1948b" letter-spacing="1">PEAK</text>'+
+ '<text x="40" y="190" font-size="9" font-weight="700" fill="#a1948b" letter-spacing="1.5">LUFS · BS.1770</text>'+
+ '<rect x="2" y="2" width="336" height="210" rx="20" fill="none" stroke="#ffffff14"/></svg>'+
+ '<div class="vu-read num" id="vuRead">–</div>';
+disp.appendChild(vu);
+const needle=$('vuNeedle'),peak=vu.querySelector('.vu-peak');
+let na=-AMAX-4,nv=0;
+// --- Drehregler Patch VOL ---
+const pv=$('pv'),kn=document.createElement('div');kn.className='knob';
+let kt='';for(let i=0;i<=20;i++){const a=-135+270*i/20,r1=i%5?50:47,[x1,y1]=[60+r1*Math.sin(a*Math.PI/180),60-r1*Math.cos(a*Math.PI/180)],[x2,y2]=[60+55*Math.sin(a*Math.PI/180),60-55*Math.cos(a*Math.PI/180)];
+  kt+='<line x1="'+x1.toFixed(1)+'" y1="'+y1.toFixed(1)+'" x2="'+x2.toFixed(1)+'" y2="'+y2.toFixed(1)+'" stroke="#72665d" stroke-width="'+(i%5?1:2)+'"/>';}
+kn.innerHTML='<svg viewBox="0 0 120 120" aria-hidden="true"><defs><radialGradient id="knB" cx=".38" cy=".3" r=".85"><stop offset="0" stop-color="#f4f7fa"/><stop offset=".45" stop-color="#b9c1ca"/><stop offset=".8" stop-color="#81766d"/><stop offset="1" stop-color="#4b413a"/></radialGradient><radialGradient id="knC" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#cfd6de"/><stop offset="1" stop-color="#9e938a"/></radialGradient>'+
+ '<linearGradient id="knArc" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#4c8dff"/><stop offset="1" stop-color="#2fd27a"/></linearGradient></defs>'+kt+
+ '<path id="knTrack" d="" stroke="url(#knArc)" stroke-width="4" fill="none" stroke-linecap="round"/>'+
+ '<circle cx="60" cy="60" r="38" fill="#000" opacity=".5" transform="translate(0 4)"/><circle cx="60" cy="60" r="38" fill="url(#knB)" stroke="#000"/>'+
+ '<g><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(0.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(7.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(15.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(22.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(30.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(37.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(45.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(52.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(60.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(67.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(75.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(82.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(90.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(97.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(105.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(112.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(120.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(127.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(135.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(142.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(150.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(157.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(165.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(172.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(180.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(187.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(195.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(202.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(210.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(217.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(225.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(232.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(240.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(247.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(255.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(262.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(270.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(277.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(285.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(292.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(300.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(307.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(315.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(322.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(330.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(337.5 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(345.0 60 60)"/><line x1="60" y1="22.5" x2="60" y2="27" stroke="#39302a" stroke-width="1.3" opacity=".55" transform="rotate(352.5 60 60)"/></g><circle cx="60" cy="60" r="29" fill="url(#knC)" stroke="#6e635b" stroke-width=".8"/><circle cx="60" cy="60" r="29" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".8" stroke-dasharray="40 200" transform="rotate(200 60 60)"/>'+
+ '<g id="knPtr"><rect x="58.3" y="33" width="3.4" height="15" rx="1.7" fill="#ff4a3d"/><circle cx="60" cy="27" r="2" fill="#ff4a3d"/></g></svg>'+
+ '';
+const host=pv.closest('div[style]');const ref=host.querySelector(':scope>.pvctl')||host.querySelector('.stepper');ref.parentNode.insertBefore(kn,ref);
+const kArc=v=>{const a1=-135,a2=-135+270*v/100;if(v<=0)return'';const p=a=>[60+43*Math.sin(a*Math.PI/180),60-43*Math.cos(a*Math.PI/180)];const[x1,y1]=p(a1),[x2,y2]=p(a2);return'M'+x1.toFixed(1)+' '+y1.toFixed(1)+' A43 43 0 '+(a2-a1>180?1:0)+' 1 '+x2.toFixed(1)+' '+y2.toFixed(1);};
+let kv=null;
+// --- Logo ---
+const logo=document.querySelector('.logo');if(logo)logo.innerHTML='<svg viewBox="0 0 46 46" width="46" height="46" aria-hidden="true"><rect x="15" y="5" width="16" height="36" rx="8" fill="#0a0c0f" stroke="#50423a"/><circle cx="23" cy="13" r="4.2" fill="var(--red)" style="filter:drop-shadow(0 0 4px var(--red))"/><circle cx="23" cy="23" r="4.2" fill="var(--green)" style="filter:drop-shadow(0 0 4px var(--green))"/><circle cx="23" cy="33" r="4.2" fill="var(--blue)" style="filter:drop-shadow(0 0 4px var(--blue))"/></svg>';
+const h1=document.querySelector('.brand h1');if(h1)h1.innerHTML='LUFS-Ampel<em>GP-200</em>';
+
+meters.forEach(m=>{m.isLive=!!m.leds[0].closest('#live');m.last='';});
+let lastNa=null,lastRead=null,lastPeak=null,lastDim=null;
+const liveEl=$('live'),diffEl=$('diff'),tolEl=$('tol'),ledP=$('ledP'),vuRead=$('vuRead');
+function frame(){
+  const st=(disp.className.match(/red|green|blue/)||[''])[0];
+  if(document.body.dataset.st!==st)document.body.dataset.st=st;
+  const liveShown=liveEl.classList.contains('show');
+  for(const m of meters){
+    const active=!!st&&(!m.isLive||liveShown);
+    const p=parseFloat(m.mark.style.left)||50,idx=Math.round(p/100*(N-1)),key=active?idx:'off';
+    if(m.last===key||(m.isLive&&!liveShown&&m.last==='off'))continue;
+    m.last=key;const c=(N-1)/2,a=Math.min(idx,c),b=Math.max(idx,c);
+    m.leds.forEach((el,i)=>{el.classList.toggle('on',active&&i>=a&&i<=b&&i!==idx);el.classList.toggle('tip',active&&i===idx);});
+  }
+  const dm=diffEl.textContent.match(/^([+-]?\d+),(\d)/),d=st&&dm?parseFloat(dm[1]+'.'+dm[2]):null;
+  const target=d==null?-AMAX-4:ang(d);
+  nv+=(target-na)*0.09;nv*=0.78;na+=nv;
+  if(lastNa===null||Math.abs(na-lastNa)>0.04){lastNa=na;needle.setAttribute('transform','rotate('+na.toFixed(2)+' '+PX+' '+PY+')');}
+  const rd=d==null?'–':(d>=0?'+':'')+d.toFixed(1).replace('.',',')+' LU';if(rd!==lastRead){lastRead=rd;vuRead.textContent=rd;}
+  const pk=(d!=null&&d>(+tolEl.value||1))||ledP.className.includes('clip');if(pk!==lastPeak){lastPeak=pk;peak.classList.toggle('on',pk);}
+  if(!st!==lastDim){lastDim=!st;vu.classList.toggle('dim',!st);}
+  const v=Math.max(0,Math.min(100,+pv.value||0));
+  if(v!==kv){kv=v;$('knTrack').setAttribute('d',kArc(v));$('knPtr').setAttribute('transform','rotate('+(-135+270*v/100)+' 60 60)');}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+<style id="live2">
+/* ===== Live-Ansicht: Bühnen-Upgrade ===== */
+#live{--pulse:0;--glow:#50423a;background:#030405;overflow:hidden}
+#live.green{--glow:var(--green)}#live.red{--glow:var(--red)}#live.blue{--glow:var(--blue)}
+#live::before{background:radial-gradient(70% 60% at 50% 55%,color-mix(in srgb,var(--glow) calc(18% + var(--pulse)*30%),transparent),transparent 72%),
+  radial-gradient(40% 50% at 0% 100%,color-mix(in srgb,var(--glow) 18%,transparent),transparent 70%),
+  radial-gradient(40% 50% at 100% 0%,#5b4bff22,transparent 70%)}
+#live>.lv-spec{position:absolute;left:0;right:0;bottom:0;height:46vh;width:100%;pointer-events:none;opacity:.55;z-index:0;mask-image:linear-gradient(to top,#000 30%,transparent)}
+#live>*:not(.lv-spec):not(.lv-ask){z-index:1}
+.lv-clock{font:600 clamp(14px,1.6vw,20px)/1 "JetBrains Mono",monospace;color:var(--mute);align-self:center;padding:0 6px}
+/* Setlisten-Leiste */
+.lv-strip{display:flex;gap:8px;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);padding:4px 0}
+.lv-strip span{flex:none;padding:7px 14px;border-radius:999px;border:1px solid #342b26;background:#14100dcc;color:#80746b;font-size:clamp(12px,1.2vw,15px);font-weight:600;white-space:nowrap;transition:all .4s}
+.lv-strip span.done{color:#554a43;text-decoration:line-through;text-decoration-color:#554a4380}
+.lv-strip span.now{color:#07090b;background:#fff;border-color:#fff;box-shadow:0 0 24px -2px color-mix(in srgb,var(--glow) 80%,#fff);transform:scale(1.06)}
+.lv-strip span.next{color:#e8ecf1;border-color:#63534a}
+/* Mitte: VU + Zahl */
+.lv-mid{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto auto auto;align-content:center;align-items:center;column-gap:clamp(20px,4vw,70px);text-align:left}
+.lv-mid>.lv-vu{grid-column:1;grid-row:1/4}
+.lv-mid>.lv-state,.lv-mid>.lv-val,.lv-mid>.lv-diff{grid-column:2}
+.lv-mid>.lv-meter{grid-column:1/-1}
+.lv-vu{width:clamp(300px,36vw,620px);filter:drop-shadow(0 30px 60px #000) drop-shadow(0 0 60px color-mix(in srgb,var(--glow) 35%,transparent));position:relative}
+.lv-vu svg{display:block;width:100%;height:auto;font-family:"Inter Tight",sans-serif}
+.lv-vu .vu-tint{fill:var(--glow);opacity:.12;mix-blend-mode:multiply}
+.lv-vu .vu-peak{fill:#3a1512;stroke:#000}.lv-vu .vu-peak.on{fill:#ff3b2f;filter:drop-shadow(0 0 8px #ff3b2f)}
+.lv-val{font-size:clamp(90px,15vw,260px);text-shadow:none}
+.lv-state{font-size:clamp(34px,5.5vw,90px)}
+@media(max-width:1000px){.lv-mid{display:flex;flex-direction:column;align-items:center;text-align:center}.lv-vu{width:min(560px,78vw);margin-bottom:clamp(10px,2vh,24px)}.lv-val{font-size:clamp(90px,22vw,240px)}}
+@media(max-height:620px),(max-width:600px) and (max-height:900px){.lv-vu{display:none}}
+/* Songwechsel */
+.lv-name.swap{animation:swapIn .8s cubic-bezier(.2,.9,.2,1)}
+@keyframes swapIn{0%{opacity:0;transform:translateY(24px) scale(.96);filter:blur(8px)}60%{filter:blur(0)}100%{opacity:1;transform:none}}
+#live.flash::after{animation:flashA .9s ease-out}
+@keyframes flashA{0%{background:#ffffff22}100%{background:transparent}}
+/* Solo-Spotlight */
+#live>.lv-spot{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;z-index:0;
+  background:radial-gradient(45% 80% at 50% -10%,#ffb62755,transparent 70%),radial-gradient(120% 90% at 50% 50%,transparent 55%,#ffb62733);
+  box-shadow:inset 0 0 0 4px #ffb627aa,inset 0 0 120px #ffb62744}
+#live.lvsolo .lv-spot{opacity:1;animation:spot 2.4s ease-in-out infinite}
+@keyframes spot{50%{opacity:.7}}
+#live.lvsolo .lv-flag.solo-on{box-shadow:0 0 50px -6px var(--amber);transform:scale(1.03)}
+/* Clip-Rand */
+#live>.lv-clipedge{position:absolute;inset:0;pointer-events:none;opacity:0;z-index:4;box-shadow:inset 0 0 0 8px var(--red),inset 0 0 160px #ff3b2f88}
+#live.lvclip .lv-clipedge{animation:clipF .35s steps(2) infinite}
+@keyframes clipF{0%{opacity:1}100%{opacity:.25}}
+.lv-box{backdrop-filter:blur(6px)}
+.lv-box b{text-shadow:0 0 24px #0008}
+@media (prefers-reduced-motion:reduce){.lv-spec{display:none}}
+</style>
+<script>
+{ // Live-Ansicht Bühnen-Upgrade
+const $=id=>document.getElementById(id),live=$('live'),L=()=>window.__lufs;
+// Spektrum-Canvas, Spotlight, Clip-Rand
+const cv=document.createElement('canvas');cv.className='lv-spec';live.prepend(cv);
+const spot=document.createElement('div');spot.className='lv-spot';live.prepend(spot);
+const edge=document.createElement('div');edge.className='lv-clipedge';live.appendChild(edge);
+// Uhr
+const top=live.querySelector('.lv-top>div:last-child>div');const clock=document.createElement('div');clock.className='lv-clock';top.prepend(clock);
+// Setlisten-Leiste
+const strip=document.createElement('div');strip.className='lv-strip';live.querySelector('.lv-top').after(strip);
+// grosses VU in der Live-Mitte (Kopie des Haupt-VU)
+const mainVu=document.querySelector('.vu svg'),mid=live.querySelector('.lv-mid');
+const vu=document.createElement('div');vu.className='lv-vu';
+if(mainVu){const c=mainVu.cloneNode(true);c.querySelectorAll('[id]').forEach(el=>{const o=el.id;el.removeAttribute('id');el.dataset.k=o;});
+  // IDs der defs neu vergeben, damit Verläufe funktionieren
+  c.querySelectorAll('[data-k]').forEach(el=>{if(el.dataset.k!=='vuNeedle'){el.id='lv_'+el.dataset.k;}});
+  c.innerHTML=c.innerHTML.replace(/url\(#(vu\w+)\)/g,'url(#lv_$1)');vu.appendChild(c);}
+mid.prepend(vu);
+const lvNeedle=vu.querySelector('[data-k="vuNeedle"]'),lvPeak=vu.querySelector('.vu-peak'),mNeedle=$('vuNeedle'),mPeak=document.querySelector('.vu .vu-peak');
+const ctx=cv.getContext('2d');let fbuf=null,lastSlot=null,lastStrip='';
+function stripRender(){
+  const S=L();if(!S)return;const list=S.parseSlots(S.slList),cur=S.cur.slot,i=list.indexOf(cur);
+  const key=list.join(',')+'|'+cur+'|'+Object.keys(S.recs).length;if(key===lastStrip)return;lastStrip=key;
+  strip.innerHTML=list.map((s,k)=>{const n=S.recs[s]&&S.recs[s].name;const t=S.label(s)+(n?' · '+n:'');
+    return'<span class="'+(k===i?'now':i>=0&&k<i?'done':k===i+1?'next':'')+'">'+t.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')+'</span>';}).join('');
+  strip.hidden=!list.length;
+  const now=strip.querySelector('.now');if(now){strip.scrollLeft=now.offsetLeft-strip.clientWidth/2+now.offsetWidth/2;}
+}
+let lvT=0,pulseT=0,lastPulse=-1,lastClock='',lastLvN='';
+function frame(ts){
+  const S=L();
+  if(S&&S.liveOn&&ts-lvT>=32){lvT=ts;
+    const W=cv.clientWidth,H=cv.clientHeight,dpr=Math.min(2,devicePixelRatio||1);
+    if(cv.width!==W*dpr||cv.height!==H*dpr){cv.width=W*dpr;cv.height=H*dpr;}
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+    const an=S.rawAn&&S.rawAn[0];
+    if(an){if(!fbuf||fbuf.length!==an.frequencyBinCount)fbuf=new Uint8Array(an.frequencyBinCount);an.getByteFrequencyData(fbuf);
+      const bars=72,gw=W/bars;
+      const g=ctx.createLinearGradient(0,H,0,0);g.addColorStop(0,'#ffffffcc');g.addColorStop(.25,live.classList.contains('red')?'#ff4d42':live.classList.contains('blue')?'#4c8dff':live.classList.contains('green')?'#2fd27a':'#80746b');g.addColorStop(1,'#0000');
+      ctx.fillStyle=g;
+      for(let b=0;b<bars;b++){const f0=Math.floor(Math.pow(fbuf.length*0.6,b/bars)),f1=Math.max(f0+1,Math.floor(Math.pow(fbuf.length*0.6,(b+1)/bars)));
+        let m=0;for(let k=f0;k<f1&&k<fbuf.length;k++)m=Math.max(m,fbuf[k]);
+        const h=Math.pow(m/255,1.6)*H*0.95,x=b*gw;ctx.beginPath();ctx.roundRect?ctx.roundRect(x+gw*0.18,H-h,gw*0.64,h,[gw*0.3,gw*0.3,0,0]):ctx.rect(x+gw*0.18,H-h,gw*0.64,h);ctx.fill();}
+    }
+    if(ts-pulseT>120){pulseT=ts;const m=S.mom,p=isFinite(m)?Math.round(Math.max(0,Math.min(1,(m+40)/30))*20)/20:0;if(p!==lastPulse){lastPulse=p;live.style.setProperty('--pulse',p);}}
+    live.classList.toggle('lvsolo',!!S.solo);
+    live.classList.toggle('lvclip',($('ledP').className||'').includes('clip'));
+    if(mNeedle&&lvNeedle){const tr=mNeedle.getAttribute('transform')||'';if(tr!==lastLvN){lastLvN=tr;lvNeedle.setAttribute('transform',tr);}}
+    if(lvPeak&&mPeak)lvPeak.classList.toggle('on',mPeak.classList.contains('on'));
+    if(S.cur.slot!==lastSlot){lastSlot=S.cur.slot;const n=$('lvName');n.classList.remove('swap');void n.offsetWidth;n.classList.add('swap');live.classList.remove('flash');void live.offsetWidth;live.classList.add('flash');}
+    const ck=new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});if(ck!==lastClock){lastClock=ck;clock.textContent=ck;}
+    stripRender();
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+
+
+
+<script>
+// Offline-Speicher: nur wenn die App über https läuft (z. B. von der Band-Website)
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(r=>{
+    const urls=[location.href.split('#')[0]].concat([...document.querySelectorAll('link[rel=stylesheet]')].map(l=>l.href));
+    (r.active||navigator.serviceWorker.controller)?.postMessage({cache:urls});
+  }).catch(()=>{});
+}
+</script>
+<style id="live-fit">
+/* ===== Live-Ansicht: passt sich Breite UND Höhe an (iPhone/iPad, hoch & quer) ===== */
+#live{gap:clamp(6px,1.6vh,22px)}
+#live .lv-top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px 16px}
+#live .lv-top>div:first-child{min-width:0}
+#live .lv-name{font-size:clamp(26px,min(6vw,9vh),78px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:.08em}
+#live .lv-preset{font-size:clamp(13px,min(1.8vw,2.6vh),24px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#live .lv-next{font-size:clamp(12px,min(1.6vw,2.4vh),20px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px}
+#live .lv-top>div:last-child{min-width:0}
+#live .lv-top>div:last-child>div:first-child{display:flex;gap:8px;align-items:center;flex-wrap:nowrap}
+#live .lv-exit,#live .lv-fix{white-space:nowrap;min-height:clamp(40px,6vh,56px);padding:6px clamp(10px,1.6vw,26px);font-size:clamp(13px,min(1.6vw,2.4vh),22px)}
+#live .lv-fixinfo{font-size:clamp(12px,min(1.4vw,2.2vh),16px);max-width:100%}
+#live .lv-mid{flex:1 1 auto;min-height:0}
+#live .lv-state{font-size:clamp(22px,min(5.5vw,8vh),90px)}
+#live .lv-val{font-size:clamp(54px,min(15vw,24vh),260px)}
+#live .lv-diff{font-size:clamp(12px,min(2.4vw,3vh),28px)}
+#live .lv-meter{height:clamp(18px,3.8vh,44px);margin-top:clamp(6px,2.2vh,30px)}
+#live .lv-vu{width:min(620px,36vw,52vh)}
+#live .lv-bottom{gap:clamp(6px,1vw,12px)}
+#live .lv-box{min-height:clamp(50px,9vh,84px);padding:clamp(6px,1.2vh,12px) clamp(10px,1.4vw,16px);min-width:0}
+#live .lv-box .lab{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(11px,min(1.3vw,1.8vh),13px);margin:0 0 2px}
+#live .lv-box b{font-size:clamp(18px,min(3.4vw,5vh),40px)}
+#live .lv-flag{font-size:clamp(16px,min(3.4vw,5vh),40px)}
+body.nomidi #live .lv-bottom{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+#live .lv-askb button{min-height:clamp(52px,10vh,110px)}
+#live>.lv-ask{max-height:92vh;overflow:auto}
+#live .lv-askb{display:flex;gap:14px}#live .lv-askb>button{flex:1 1 0}#live .lv-askb>button[hidden]{display:none}
+@media (max-height:560px){#live .lv-askt{font-size:clamp(16px,6vh,28px);margin-bottom:10px}#live .lv-askb button{min-height:48px;font-size:24px}}
+
+/* Hochkant, schmal (iPhone): Buttons in eigene Zeile, Uhr weg */
+@media (max-width:760px){
+  #live .lv-top{grid-template-columns:minmax(0,1fr)}
+  #live .lv-top>div:last-child{align-items:stretch!important}
+  #live .lv-top>div:last-child{width:100%}
+  #live .lv-top>div:last-child>div:first-child>button{width:100%;padding-inline:6px}
+  #live .lv-top>div:last-child>div:first-child{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:6px;width:100%}
+  #live .lv-clock{display:none}
+  #live .lv-fixinfo{text-align:left;min-height:0}
+  #live .lv-fixinfo:empty{display:none}
+  #live .lv-mid{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+  #live .lv-vu{width:min(560px,86vw,44vh)}
+  #live .lv-val{font-size:clamp(54px,min(24vw,14vh),200px)}
+  #live .lv-state{font-size:clamp(22px,min(8vw,5vh),60px)}
+  #live .lv-diff{font-size:clamp(12px,min(3.6vw,2.2vh),20px)}
+  #live .lv-bottom{grid-template-columns:1fr 1fr}
+}
+/* Quer, wenig Höhe (iPhone quer): kompakt, kein VU, Zahl nach Höhe */
+@media (max-height:560px){
+  #live{gap:6px}
+  #live .lv-preset,#live .lv-next{display:none}
+  #live .lv-name{font-size:clamp(22px,7vh,40px)}
+  #live .lv-vu{display:none!important}
+  #live .lv-mid{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+  #live .lv-state{font-size:clamp(18px,7vh,40px)}
+  #live .lv-val{font-size:clamp(48px,26vh,150px);line-height:.9}
+  #live .lv-diff{font-size:clamp(11px,3.4vh,18px)}
+  #live .lv-meter{height:clamp(14px,4vh,26px);margin-top:6px}
+  #live .lv-box{min-height:0;padding:6px 12px}
+  #live .lv-box b{font-size:clamp(16px,6vh,28px)}
+  #live .lv-flag{font-size:clamp(14px,5.5vh,26px)}
+  #live .lv-fixinfo:empty{display:none}
+  #live .lv-bottom{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+/* Hochformat mit viel Höhe (iPad hochkant): VU über der Zahl */
+@media (min-width:761px) and (max-width:1100px) and (min-height:900px){
+  #live .lv-mid{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+  #live .lv-vu{width:min(620px,70vw,38vh)}
+  #live .lv-val{font-size:clamp(90px,min(20vw,15vh),240px)}
+}
+</style>
+
+<script>
+{ // Cockpit-Bedienung: Preset-Auswahl, Phasen-Anzeige, Warteschlange
+const $=id=>document.getElementById(id),L=()=>window.__lufs;
+const pick=[...document.querySelectorAll('#slPick button')];
+function markPick(){const v=$('slList').value.replace(/\s/g,'');pick.forEach(b=>b.classList.toggle('sel',b.dataset.sl.replace(/\s/g,'')===v));}
+pick.forEach(b=>b.addEventListener('click',()=>{if(L()&&L().slRun)return;$('slList').value=b.dataset.sl;$('slList').dispatchEvent(new Event('change'));markPick();setTimeout(ui);}));
+$('slList').addEventListener('input',()=>{markPick();setTimeout(ui);});markPick();
+let lastQ='';
+function ui(){
+  const S=L();if(!S)return;
+  const list=S.parseSlots($('slList').value),run=S.slRun,msg=$('amsg').textContent;
+  if(!run)$('slStart').textContent=list.length?'▶  Setliste starten · '+list.length+' Preset'+(list.length>1?'s':''):'Keine gültigen Presets gewählt';
+  $('slCard').classList.toggle('run',!!run);
+  // Phase
+  let cls='',txt='Wartet auf Start';
+  if(run||S.running){
+    if(/Solo aktiv/.test(msg)){cls='wait';txt='Solo erkannt – Messung pausiert';}
+    else if(!$('slNext').disabled){cls='wait';txt='Wartet auf dich – „Weiter“ drücken';}
+    else if(/spielen …/.test(msg)){cls='play';txt='Jetzt spielen!  '+(S.cur.name?'„'+S.cur.name+'“':'');}
+    else if(/^Messe/.test(msg)){const m=msg.match(/Durchgang (\d+), Patch VOL (\d+)/);cls='meas';txt='Messe & regle'+(m?' · Durchgang '+m[1]+' · Patch VOL '+m[2]:'');}
+    else if(/^Gespeichert/.test(msg)){cls='done';txt='Gespeichert';}
+    else{cls='meas';txt='Lade Preset …';}
+  }else if(/angehalten/.test(msg)){cls='stop';txt='Angehalten – Hinweis unten lesen';}
+  else if(/beendet/.test(msg)){cls='done';txt='Fertig – Ergebnis in der Übersicht';}
+  else if(/^Fertig/.test(msg)){cls='done';txt='Fertig';}
+  const ph=$('slPhase');if(ph.className!=='phase '+cls)ph.className='phase '+cls;$('slPhaseT').textContent=txt;
+  // Warteschlange
+  const key=list.join(',')+'|'+S.cur.slot+'|'+run+'|'+Object.values(S.recs).map(r=>r.slot+r.st).join();
+  if(key!==lastQ){lastQ=key;
+    $('slQueue').innerHTML=list.map(s=>{const r=S.recs[s],st=r&&r.st;const c=run&&S.cur.slot===s?'now':st==='eingepegelt'?'ok':st&&st!=='offen'?'wr':'';
+      return'<span class="'+c+'" title="'+(r&&r.name?r.name.replace(/[&<>"']/g,''):'')+(st?' · '+st:'')+'">'+S.label(s)+'</span>';}).join('');
+    const done=list.filter(s=>S.recs[s]&&S.recs[s].st==='eingepegelt').length;
+    $('slCount').textContent=list.length?done+' / '+list.length+' eingepegelt':'';}
+  // Preset-Anzeige
+  $('ctlPreset').textContent=S.cur.slot!=null?S.label(S.cur.slot)+(S.cur.name?'  „'+S.cur.name+'“':''):$('pinfo').textContent;
+}
+setInterval(ui,250);ui();
+
+
+// --- Verlauf (90 s) ---
+const hc=$('hist'),hx=hc.getContext('2d'),HN=360,hv=new Array(HN).fill(null),hs=new Array(HN).fill(false);
+setInterval(()=>{const S=L();if(!S)return;const v=S.curST,m=S.mom;hv.shift();hs.shift();hv.push(isFinite(v)&&isFinite(m)&&m>-60?v:null);hs.push(!!S.solo);drawHist();},250);
+new ResizeObserver(()=>drawHist()).observe(hc);
+function drawHist(){
+  const W=hc.clientWidth,H=hc.clientHeight;if(W<10||H<10)return;
+  const d=Math.min(2,devicePixelRatio||1);if(hc.width!==Math.round(W*d)||hc.height!==Math.round(H*d)){hc.width=Math.round(W*d);hc.height=Math.round(H*d);}
+  hx.setTransform(d,0,0,d,0,0);hx.clearRect(0,0,W,H);
+  const t=+$('target').value,tol=+$('tol').value||1,R=7,pad=8;
+  const cl=v=>Math.max(t-R,Math.min(t+R,v));
+  const y=v=>pad+(1-((v-t)+R)/(2*R))*(H-2*pad),x=i=>i/(HN-1)*W;
+  hx.strokeStyle='#ffffff0a';hx.lineWidth=1;hx.beginPath();for(let k=-6;k<=6;k+=2){hx.moveTo(0,y(t+k));hx.lineTo(W,y(t+k));}hx.stroke();
+  const g0=hx.createLinearGradient(0,0,W,0);g0.addColorStop(0,'#22e27f00');g0.addColorStop(.25,'#22e27f1c');g0.addColorStop(1,'#22e27f2c');
+  hx.fillStyle=g0;hx.fillRect(0,y(t+tol),W,y(t-tol)-y(t+tol));
+  hx.setLineDash([5,6]);hx.strokeStyle='#22e27f88';hx.beginPath();hx.moveTo(0,y(t));hx.lineTo(W,y(t));hx.stroke();hx.setLineDash([]);
+  hx.fillStyle='#ffb62714';for(let i=0;i<HN;i++)if(hs[i])hx.fillRect(x(i)-W/HN/2,0,W/HN+1,H);
+  // Fläche
+  hx.beginPath();let on=false;
+  for(let i=0;i<HN;i++){const v=hv[i];if(v==null){if(on){hx.lineTo(x(i-1),H);on=false;}continue;}const yy=y(cl(v));if(!on){hx.moveTo(x(i),H);hx.lineTo(x(i),yy);on=true;}else hx.lineTo(x(i),yy);}
+  if(on)hx.lineTo(W,H);
+  const gf=hx.createLinearGradient(0,0,0,H);gf.addColorStop(0,'#ffffff1e');gf.addColorStop(1,'#ffffff00');hx.fillStyle=gf;hx.fill();
+  // Linie: pro Farbe ein Pfad, Glow durch breite transparente Linie
+  const col=v=>v-t>tol?'#ff4a3d':v-t<-tol?'#4c8dff':'#22e27f';
+  const paths={};
+  for(let i=1;i<HN;i++){const a=hv[i-1],b=hv[i];if(a==null||b==null)continue;const c=col(b);(paths[c]||(paths[c]=[])).push(x(i-1),y(cl(a)),x(i),y(cl(b)));}
+  hx.lineJoin='round';hx.lineCap='round';
+  for(const [w,al] of [[8,.16],[2.6,1]]){hx.lineWidth=w;hx.globalAlpha=al;
+    for(const c in paths){const p=paths[c];hx.strokeStyle=c;hx.beginPath();for(let k=0;k<p.length;k+=4){hx.moveTo(p[k],p[k+1]);hx.lineTo(p[k+2],p[k+3]);}hx.stroke();}}
+  hx.globalAlpha=1;
+  const last=hv[HN-1];if(last!=null){const c=col(last),yy=y(cl(last));hx.fillStyle=c;hx.globalAlpha=.25;hx.beginPath();hx.arc(W-5,yy,10,0,7);hx.fill();hx.globalAlpha=1;hx.beginPath();hx.arc(W-5,yy,4.5,0,7);hx.fill();}
+}
+
+// --- Lampen & Mini-Displays ---
+{const lp={sig:$('lpSig'),midi:$('lpMidi'),solo:$('lpSolo'),clip:$('lpClip')},prev={};
+ const setL=(k,on)=>{if(prev[k]!==on){prev[k]=on;lp[k].classList.toggle('on',on);}};
+ let pt='',pd='',pa='';
+ setInterval(()=>{const S=L();if(!S)return;
+  setL('sig',isFinite(S.mom)&&S.mom>-60);setL('midi',$('ledM').classList.contains('on'));setL('solo',!!S.solo);setL('clip',$('ledP').classList.contains('clip'));
+  const t=(+$('target').value).toFixed(1);if(t!==pt){pt=t;$('m7t').textContent=t;}
+  const m=$('diff').textContent.match(/^([+-]?\d+),(\d)/);const d=m?m[1].replace('+','')+'.'+m[2]:'';
+  const dd=m?String(Math.abs(parseFloat(d)).toFixed(1)):'–';if(dd!==pd){pd=dd;$('m7d').textContent=dd;}
+  const tl=+$('tol').value||1,dv=parseFloat(d);const ar=!m?'':dv>tl?'▲ zu laut':dv<-tl?'▼ zu leise':'● im Ziel';if(ar!==pa){pa=ar;$('m7a').textContent=ar;}
+ },200);}
+// --- Als Ziel übernehmen ---
+$('takeT').addEventListener('click',()=>{
+  const S=L();const v=S&&S.curST;
+  if(!S||!isFinite(v)||v<-60){$('amsg').textContent='Zum Übernehmen erst ein fertig eingepegeltes Preset gleichmäßig spielen (Messung muss laufen).';flash($('takeT'),'bad');return;}
+  const t=Math.round(v*2)/2;$('target').value=t;$('target').dispatchEvent(new Event('change'));
+  $('amsg').textContent='Ziel auf '+String(t).replace('.',',')+' LUFS gesetzt (aktueller Short-Term-Wert).';flash($('takeT'),'good');flash($('target'),'good');
+});
+function flash(el,k){el.classList.remove('fl-good','fl-bad');void el.offsetWidth;el.classList.add('fl-'+k);}
+// --- Nur Problemfälle ---
+function problems(){const S=L();if(!S)return[];return Object.values(S.recs).filter(r=>r.st&&!['offen','eingepegelt','zurückgesetzt','live korrigiert'].includes(r.st)).map(r=>r.slot).sort((a,b)=>a-b);}
+$('slRedo').addEventListener('click',()=>{const S=L(),p=problems();if(!p.length||S.slRun)return;
+  $('slList').value=p.map(S.label).join(', ');$('slList').dispatchEvent(new Event('change'));markPick();
+  $('amsg').textContent=p.length+' Problemfall/-fälle ausgewählt. Jetzt „Setliste starten“.';});
+setInterval(()=>{const S=L();if(!S)return;const p=problems();const b=$('slRedo');b.hidden=!p.length||S.slRun;b.textContent='Nur Problemfälle ('+p.length+')';b.disabled=$('slStart').disabled;},600);
+// --- Check vor dem Start (Modal) ---
+window.lufsPreflight=sub=>new Promise(res=>{
+  const m=$('pre'),ticks=[...m.querySelectorAll('.tick input')],go=$('preGo');
+  $('preS').textContent=sub;ticks.forEach(t=>t.checked=false);go.disabled=true;m.hidden=false;requestAnimationFrame(()=>m.classList.add('show'));
+  const upd=()=>{go.disabled=!ticks.every(t=>t.checked);};ticks.forEach(t=>t.onchange=upd);
+  const close=v=>{m.classList.remove('show');setTimeout(()=>{m.hidden=true;},180);go.onclick=null;$('preNo').onclick=null;document.removeEventListener('keydown',esc);res(v);};
+  const esc=e=>{if(e.key==='Escape')close(false);};document.addEventListener('keydown',esc);
+  go.onclick=()=>close(true);$('preNo').onclick=()=>close(false);
+  setTimeout(()=>ticks[0].focus(),50);
+});
+}
+</script>
+
+<style id="perf">
+/* ===== Performance: teure Effekte ersetzen ===== */
+html::after{mix-blend-mode:normal;opacity:.03}
+.top{backdrop-filter:none;-webkit-backdrop-filter:none;background:#100b09}
+.lv-box,.menupop,#live>.lv-ask,.modal{backdrop-filter:none;-webkit-backdrop-filter:none}
+.modal{background:#020305e0}
+.sl.run{animation:none;background:linear-gradient(180deg,#241a14f2,#18110df2) padding-box,linear-gradient(135deg,var(--green),#41332b 38%,#41332b 62%,var(--blue)) border-box}
+.sl.run::after{content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;box-shadow:0 0 36px -8px var(--green),inset 0 0 0 1px #22e27f40;animation:glowp 2.4s ease-in-out infinite}
+@keyframes glowp{50%{opacity:.3}}
+.mbox{animation:none;background:linear-gradient(180deg,#261c17,#150f0c) padding-box,linear-gradient(135deg,var(--green),#41332b 45%,#41332b 60%,var(--blue)) border-box}
+.vu,.lv-vu,.knob{filter:none}
+.vu svg{border-radius:20px;box-shadow:0 22px 40px -12px #000e,0 0 54px -20px color-mix(in srgb,var(--state) 70%,transparent)}
+.lv-vu svg{border-radius:20px;box-shadow:0 30px 60px -12px #000,0 0 80px -24px color-mix(in srgb,var(--glow) 70%,transparent)}
+.vu .vu-peak.on,.lv-vu .vu-peak.on{filter:none;stroke:#ff8a80}
+.disp>.meter{-webkit-box-reflect:none}
+.leds i{transition:none}
+.brand h1{animation:none;background-position:0 0}
+.disp{contain:paint}
+.disp::before{inset:-32%;will-change:transform}
+body::before{will-change:transform}
+.knob::before{content:"";position:absolute;inset:14%;border-radius:50%;box-shadow:0 0 26px -4px #4c8dff88;pointer-events:none}
+
+/* ===== Sparmodus (manuell oder automatisch) ===== */
+html.lite::after,html.lite .glass,html.lite .lv-spec{display:none}
+html.lite *,html.lite *::before,html.lite *::after{animation:none!important;transition:none!important}
+html.lite body::before{background:radial-gradient(40vmax 30vmax at 15% 20%,color-mix(in srgb,var(--glow) 22%,transparent),transparent 70%)}
+html.lite .disp::before{display:none}
+html.lite .disp{box-shadow:0 0 0 1px #000,0 0 0 3px color-mix(in srgb,var(--state) 55%,#3b302a)}
+html.lite .card{box-shadow:none}
+html.lite .seg7 .lit{filter:none}
+
+/* ===== 7-Segment-Anzeige ===== */
+.seg7{display:block;height:clamp(58px,min(6.4vw,12.5vh),128px);width:auto;overflow:visible;color:#eef3f8}
+.disp.red .seg7,.disp.green .seg7,.disp.blue .seg7{color:color-mix(in srgb,var(--state) 78%,#fff)}
+.seg7 .ghost path{fill:currentColor;opacity:.075}
+.seg7 .lit path{fill:currentColor;display:none}
+.seg7 .lit path.on{display:inline}
+.seg7 .lit{filter:drop-shadow(0 0 9px color-mix(in srgb,currentColor 75%,transparent))}
+.seg7 .dp{fill:currentColor}
+.valrow .seg-src{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.valrow{position:relative}
+.valrow>span{align-self:flex-end;margin-bottom:.3em}
+#live .lv-seg{height:clamp(80px,min(17vw,25vh),270px);color:#f3f6f9;margin:4px 0}
+#live.red .lv-seg,#live.green .lv-seg,#live.blue .lv-seg{color:color-mix(in srgb,var(--state) 75%,#fff)}
+#live .lv-val.seg-src{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:760px){#live .lv-seg{height:clamp(66px,min(24vw,14vh),190px)}}
+@media (max-height:560px){#live .lv-seg{height:clamp(52px,25vh,140px)}}
+@media (min-width:761px) and (max-width:1100px) and (min-height:900px){#live .lv-seg{height:clamp(100px,min(18vw,14vh),230px)}}
+</style>
+<script>
+{ // 7-Segment-Anzeige: liest #val / #lvVal und zeichnet Segmente
+const T=11,G=1.6,CW=64,CH=112,GAP=10;
+const H=(x1,x2,yc)=>`M${x1} ${yc}L${x1+T/2} ${yc-T/2}L${x2-T/2} ${yc-T/2}L${x2} ${yc}L${x2-T/2} ${yc+T/2}L${x1+T/2} ${yc+T/2}Z`;
+const V=(xc,y1,y2)=>`M${xc} ${y1}L${xc+T/2} ${y1+T/2}L${xc+T/2} ${y2-T/2}L${xc} ${y2}L${xc-T/2} ${y2-T/2}L${xc-T/2} ${y1+T/2}Z`;
+const L0=7,R0=57,TOP=7,MID=56,BOT=105;
+const SEG={a:H(L0+G,R0-G,TOP),b:V(R0,TOP+G,MID-G),c:V(R0,MID+G,BOT-G),d:H(L0+G,R0-G,BOT),e:V(L0,MID+G,BOT-G),f:V(L0,TOP+G,MID-G),g:H(L0+G,R0-G,MID)};
+const MAP={'0':'abcdef','1':'bc','2':'abdeg','3':'abcdg','4':'bcfg','5':'acdfg','6':'acdefg','7':'abc','8':'abcdefg','9':'abcdfg','-':'g',' ':''};
+const NC=4,W=NC*CW+(NC-1)*GAP+16;
+function build(cls){
+  const s=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  s.setAttribute('viewBox',`-8 -2 ${W} ${CH+4}`);s.setAttribute('class','seg7 '+cls);s.setAttribute('aria-hidden','true');
+  let gh='',li='';
+  for(let c=0;c<NC;c++){const ox=c*(CW+GAP);
+    for(const k in SEG){gh+=`<path transform="translate(${ox} 0) skewX(-7) translate(${7} 0)" d="${SEG[k]}"/>`;li+=`<path data-c="${c}" data-k="${k}" transform="translate(${ox} 0) skewX(-7) translate(${7} 0)" d="${SEG[k]}"/>`;}}
+  const dpx=2*(CW+GAP)+CW-2;
+  s.innerHTML=`<g class="ghost">${gh}<rect x="${dpx}" y="${BOT-7}" width="10" height="10" rx="2"/></g><g class="lit">${li}<rect class="dp" x="${dpx}" y="${BOT-7}" width="10" height="10" rx="2"/></g>`;
+  s.querySelector('.ghost rect').style.cssText='fill:currentColor;opacity:.075';
+  return s;
+}
+function cells(txt){
+  txt=(txt||'').trim().replace(',','.');
+  const v=parseFloat(txt);
+  if(!/\d/.test(txt)||!isFinite(v))return{c:[' ','-','-','-'],dp:true};
+  const a=Math.abs(v).toFixed(1).replace('.','');
+  let s=(v<0?'-':'')+a;if(s.length>NC)s=s.slice(-NC);
+  while(s.length<NC)s=' '+s;
+  return{c:s.split(''),dp:true};
+}
+function attach(src,cls){
+  if(!src)return;
+  const svg=build(cls);src.before(svg);src.classList.add('seg-src');
+  const lit=[...svg.querySelectorAll('.lit path')],dp=svg.querySelector('.lit .dp');let last='';
+  const draw=()=>{const t=src.textContent;if(t===last)return;last=t;const r=cells(t);
+    lit.forEach(p=>{const ch=r.c[+p.dataset.c];p.classList.toggle('on',(MAP[ch]||'').includes(p.dataset.k));});
+    dp.style.display=r.dp&&/\d/.test(t)?'':'none';};
+  new MutationObserver(draw).observe(src,{childList:true,characterData:true,subtree:true});draw();
+}
+attach(document.getElementById('val'),'hero-seg');
+attach(document.getElementById('lvVal'),'lv-seg');
+attach(document.getElementById('m7t'),'m7-seg');
+attach(document.getElementById('m7d'),'m7-seg');
+}
+// Sparmodus: Einstellung + automatische Erkennung
+{
+const KEY='lufsAmpelLite',$=id=>document.getElementById(id);
+const box=document.createElement('label');box.className='check';box.style.marginTop='12px';
+box.innerHTML='<input id="fxLite" type="checkbox">Effekte reduzieren (flüssiger auf schwächeren Rechnern)';
+const host=document.querySelector('details.card .row');if(host)host.parentNode.insertBefore(box,host.nextSibling);
+let mode='auto';try{mode=localStorage.getItem(KEY)||'auto';}catch(e){}
+const set=on=>{document.documentElement.classList.toggle('lite',on);$('fxLite').checked=on;};
+set(mode==='on');
+$('fxLite').addEventListener('change',e=>{mode=e.target.checked?'on':'off';try{localStorage.setItem(KEY,mode);}catch(_){}set(mode==='on');});
+// Auto: misst 3 s lang die Bildrate, sobald die Messung läuft
+if(mode==='auto'){
+  const tryMeasure=()=>{
+    if(!document.getElementById('start').classList.contains('stop')){setTimeout(tryMeasure,1500);return;}
+    const fr=[];let l=performance.now();
+    const f=t=>{fr.push(t-l);l=t;if(fr.length<120)requestAnimationFrame(f);else{fr.sort((a,b)=>a-b);const med=fr[60];
+      if(med>34&&mode==='auto'){set(true);const m=$('amsg');if(m)m.textContent='Effekte automatisch reduziert, damit die Bedienung flüssig bleibt (Einstellungen › „Effekte reduzieren“).';}}};
+    setTimeout(()=>requestAnimationFrame(f),2500);
+  };
+  tryMeasure();
+}
+}
+</script>
+
+<style id="design3">
+/* ===== Design-Stufe 3: Studio-Hardware ===== */
+/* Lampen in der Hauptanzeige */
+.lamps{display:flex;gap:14px;align-items:center}
+.lamp{display:flex;flex-direction:column;align-items:center;gap:5px;font:800 9.5px/1 "Inter Tight",sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#80746b;text-shadow:0 1px 0 #000}
+.lamp i{width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#60524a,#1d1815 70%);box-shadow:0 0 0 2px #0b0d11,0 0 0 3px #3b302a,inset 0 -2px 3px #0008}
+.lamp.on i{box-shadow:0 0 0 2px #0b0d11,0 0 0 3px #4c413a,0 0 14px var(--lc),0 0 4px var(--lc)}
+.lamp.on{color:#cdd5df}
+.l-sig{--lc:var(--green)}.l-sig.on i{background:radial-gradient(circle at 35% 30%,#d9ffe9,var(--green) 45%,#0b7a3e)}
+.l-midi{--lc:var(--blue)}.l-midi.on i{background:radial-gradient(circle at 35% 30%,#e2ecff,var(--blue) 45%,#1f4bb3)}
+.l-solo{--lc:var(--amber)}.l-solo.on i{background:radial-gradient(circle at 35% 30%,#fff3d4,var(--amber) 45%,#a56500)}
+.l-clip{--lc:var(--red)}.l-clip.on i{background:radial-gradient(circle at 35% 30%,#ffe0dc,var(--red) 45%,#a3170f)}
+.unit{display:none}
+body.nomidi .hist{min-height:200px}
+.vu-read{display:none}
+
+/* Mini-7-Segment-Displays */
+.disp>.sub{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.minis{grid-column:1;grid-row:3;display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:10px;margin-top:12px;align-items:stretch}
+.mini7{position:relative;display:flex;flex-direction:column;gap:4px;padding:8px 12px 9px;border-radius:12px;
+  background:linear-gradient(180deg,#030406,#090b0f);box-shadow:inset 0 2px 8px #000,inset 0 0 0 1px #ffffff0a,0 1px 0 #ffffff0d}
+.mini7 .mlab{font:800 9.5px/1 "Inter Tight",sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#80746b;display:flex;gap:8px;white-space:nowrap}
+.mini7 .mlab b{letter-spacing:.04em;font-weight:800}
+.mini7 em{position:absolute;right:10px;bottom:9px;font:700 10px/1 "JetBrains Mono",monospace;font-style:normal;color:#72665d}
+.mini7 .seg7.m7-seg{height:30px;color:#9fc4ff;padding-right:26px}
+.mini7 .seg7.m7-seg .lit{filter:drop-shadow(0 0 5px currentColor)}
+.mini7.dlt .seg7{color:#e9eef5}
+.disp.red .mini7.dlt .seg7,.disp.red .mini7.dlt .mlab b{color:#ff8a80}
+.disp.green .mini7.dlt .seg7,.disp.green .mini7.dlt .mlab b{color:#7cf5b7}
+.disp.blue .mini7.dlt .seg7,.disp.blue .mini7.dlt .mlab b{color:#9fc4ff}
+.mini7 .msrc{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.mini7.eng{background:none;box-shadow:none;justify-content:center;align-items:flex-end;text-align:right;padding-right:2px}
+.engr{font:800 22px/1 "Chakra Petch",sans-serif;letter-spacing:.08em;color:#3b312b;text-shadow:0 1px 0 #ffffff12,0 -1px 0 #000}
+.engs{font:700 9px/1.3 "Inter Tight",sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#483d36;text-shadow:0 1px 0 #ffffff0c}
+@media(max-width:1180px){.minis{grid-row:3;grid-template-columns:auto auto}.mini7.eng{display:none}}
+@media(max-height:820px){.minis{margin-top:8px}.mini7{padding:6px 10px}.mini7 .seg7.m7-seg{height:24px}}
+
+/* Gravierte Überschriften */
+.card h2{text-shadow:0 1px 0 #000,0 -1px 0 #ffffff0a}
+
+/* Drehregler: Aluminium */
+.knob::before{box-shadow:0 10px 20px -6px #000,0 0 30px -8px #4c8dff66}
+
+/* Transport-Tasten */
+.btns .tp{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;font-size:14.5px;border-radius:10px;
+  background:linear-gradient(180deg,#463932,#2b221d 55%,#221b17);border:1px solid #0a0c10;box-shadow:0 1px 0 #ffffff26 inset,0 -2px 0 #0006 inset,0 6px 12px -6px #000,0 0 0 1px #3f332c}
+.btns .tp:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 #ffffff10 inset,0 2px 4px -2px #000,0 0 0 1px #3f332c}
+.ti{width:17px;height:17px;fill:currentColor;flex:none}
+#slStop .ti{color:var(--red)}#slSkip .ti{color:#9fc4ff}
+#slNext:not(:disabled){background:linear-gradient(180deg,#ffd774,#e39a10 60%,#c9850a);border-color:#7a5200;color:#2a1700}
+#slNext:not(:disabled) .ti{color:#2a1700}
+
+/* Kacheln & Pillen */
+.queue span.ok::before{content:"✓ ";font-weight:800}
+.st-ok::before{content:"● "}.st-warn::before{content:"● "}
+</style>
+
+
+<style id="amp">
+/* ================== Röhrenamp-Stil (ohne Neon) ================== */
+:root{--gold:#d9b66c;--cream:#f3e6c6;--tube:#ff9a3c}
+body{background:#0a0807}
+body::before{background:
+  radial-gradient(34vmax 26vmax at 12% 18%,color-mix(in srgb,var(--glow) 26%,transparent),transparent 70%),
+  radial-gradient(30vmax 22vmax at 30% 95%,#ff9a3c1c,transparent 70%),
+  radial-gradient(28vmax 22vmax at 92% 88%,color-mix(in srgb,var(--glow) 14%,transparent),transparent 70%)}
+body::after{opacity:1;mask-image:none;-webkit-mask-image:none;background-size:auto;
+  background-image:repeating-linear-gradient(45deg,#ffffff05 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,#00000055 0 1px,transparent 1px 4px)}
+/* Kopfleiste */
+.top{background:linear-gradient(180deg,#0f0c09,#0a0807);border-bottom-color:#2a2115}
+.top::after{background:linear-gradient(90deg,transparent,#d9b66c,#fff2cf,#d9b66c,transparent);opacity:.5}
+.brand h1{background:linear-gradient(180deg,#fff7e4,#d9b66c);-webkit-background-clip:text;background-clip:text;color:transparent;animation:none}
+.brand h1 em{-webkit-text-fill-color:#d9b66c;border-color:#5c4823}
+.brand p{color:#a08a62}
+.logo{background:radial-gradient(circle at 30% 25%,#2b2318,#0b0907);box-shadow:0 0 0 1px #5c4823,0 0 26px -6px color-mix(in srgb,var(--glow) 70%,transparent)}
+/* Karten: Tolex + Goldkante */
+.card{background:
+   repeating-linear-gradient(45deg,#ffffff04 0 1px,transparent 1px 4px) padding-box,
+   linear-gradient(180deg,#17130ef2,#0d0b09f2) padding-box,
+   linear-gradient(160deg,#ecd08e,#6e5428 18%,#2a2117 45%,#2a2117 60%,#6e5428 82%,#d9b66c) border-box;
+  box-shadow:0 1px 0 #fff3d114 inset,0 30px 60px -36px #000,0 0 0 1px #000}
+.card:hover{box-shadow:0 1px 0 #fff3d11c inset,0 34px 70px -36px #000,0 0 0 1px #000,0 0 40px -24px #ff9a3c}
+.card h2{color:var(--cream)}
+.ic{background:linear-gradient(140deg,#f2d38f,#9a7434);stroke:#1c1408;box-shadow:0 0 14px -3px #ffb34a99,0 1px 0 #ffffff60 inset}
+#slCard h2 .ic,.tcard h2 .ic{background:linear-gradient(140deg,#f2d38f,#9a7434);stroke:#1c1408}
+label,.lab{color:#a8926a}
+input,select{background:#080605;border-color:#3a2f20}
+th{background:#120f0b;color:#a8926a}
+.sl.run{background:repeating-linear-gradient(45deg,#ffffff04 0 1px,transparent 1px 4px) padding-box,linear-gradient(180deg,#17130ef2,#0d0b09f2) padding-box,linear-gradient(135deg,var(--green),#2a2117 38%,#2a2117 62%,#d9b66c) border-box}
+/* Hauptanzeige */
+.disp{box-shadow:0 0 0 1px #000,0 0 0 3px #b8924f,0 0 0 4px #1a140c,0 0 0 6px #000,0 40px 80px -40px color-mix(in srgb,var(--state) 70%,#000),0 0 120px -50px var(--state)}
+.disp::after{background:
+  radial-gradient(90% 80% at 28% 8%,color-mix(in srgb,var(--state) 22%,transparent),transparent 70%),
+  repeating-linear-gradient(45deg,#6b2a2214 0 2px,transparent 2px 4px),repeating-linear-gradient(-45deg,#6b2a2214 0 2px,transparent 2px 4px),
+  linear-gradient(180deg,#120d0b,#070504)}
+.screw{background:radial-gradient(circle at 35% 30%,#fff1c9,#b8924f 55%,#4a3818)}
+.seg7.hero-seg{color:#ffb15a}
+.disp.red .seg7.hero-seg,.disp.green .seg7.hero-seg,.disp.blue .seg7.hero-seg{color:color-mix(in srgb,var(--state) 80%,#fff)}
+.mini7 .seg7.m7-seg{color:#ffb15a}
+.mini7{background:linear-gradient(180deg,#050302,#0b0806);box-shadow:inset 0 2px 8px #000,inset 0 0 0 1px #ffb15a14,0 1px 0 #fff3d10d}
+.mini7 .mlab{color:#a8926a}
+#live .lv-seg{color:#ffb15a}
+#live.red .lv-seg,#live.green .lv-seg,#live.blue .lv-seg{color:color-mix(in srgb,var(--state) 78%,#fff)}
+/* Regler: Goldkappe auf Bakelit */
+#knB stop:nth-child(1){stop-color:#3a3029}#knB stop:nth-child(2){stop-color:#1b1511}#knB stop:nth-child(3){stop-color:#0d0a08}#knB stop:nth-child(4){stop-color:#000}
+#knC stop:nth-child(1){stop-color:#fff6da}#knC stop:nth-child(2){stop-color:#e2c27c}#knC stop:nth-child(3){stop-color:#8f6c2e}
+.knob::before{box-shadow:0 10px 20px -6px #000,0 0 30px -8px #ffb34a77}
+.stepper input{text-shadow:0 0 14px #ffb34a99;color:#fff3dc}
+button.take{background:linear-gradient(180deg,#2c2416,#1a150d);border-color:#d9b66c66;color:#f3dfae;box-shadow:0 0 22px -10px #ffb34a,0 1px 0 #fff3d11a inset}
+.lv-box{border-color:#5c4823;background:linear-gradient(180deg,#15110cd9,#0b0907d9)}
+#live{background:#060504}
+#live::after{background-image:repeating-linear-gradient(45deg,#ffffff05 0 1px,transparent 1px 4px),repeating-linear-gradient(-45deg,#00000055 0 1px,transparent 1px 4px);mask-image:none;-webkit-mask-image:none;opacity:1}
+
+/* ================== Röhren-Statusbank ================== */
+.lamps{display:none}
+.tubebank{display:flex;gap:16px;align-items:flex-end;margin-left:auto}
+.tb{display:flex;flex-direction:column;align-items:center;gap:6px}
+.tb span{font:800 9.5px/1 "Inter Tight",sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#6e5a38;text-shadow:0 1px 0 #000;transition:color .3s;white-space:nowrap}
+.tb.hot span{color:#f3dfae}
+.tb.over span{color:#ff8a70}
+.tube{width:42px;height:104px;overflow:visible;--h:.05;--r:0;--b:0}
+.tube .bloom{opacity:calc(var(--h) * .55)!important}
+.tube .warm{opacity:calc(var(--h) * .16);transition:opacity .35s}
+.tube .sb{opacity:calc(var(--h) * .5)!important;filter:blur(1.2px)}
+.tube .halo{opacity:calc(var(--h) * .9);transition:opacity .35s}
+.tube .core{opacity:calc(.12 + var(--h) * .88);transition:opacity .35s}
+.tube .slot{opacity:calc(var(--h) * .95);transition:opacity .35s}
+.tube .redp{opacity:var(--r);transition:opacity .4s}
+.tube .fluor{opacity:var(--b);transition:opacity .08s}
+.tube .base-glow{opacity:calc(var(--h) * .6);transition:opacity .35s}
+.lv-tubebank{display:flex;gap:12px;align-items:flex-end}
+.lv-tubebank .tube{width:30px;height:74px}
+.lv-tubebank .tb span{font-size:8.5px}
+@media(max-width:1300px){.dhead .tubebank .tube{width:30px;height:74px}.dhead .tubebank{gap:10px}}
+@media(max-width:760px){.lv-tubebank{display:none}}
+html.lite .tube *{transition:none}
+</style>
+<script>
+{ // Röhren-Statusbank: realistische Röhren, Funktion: Signal · GP-200 · Solo · Zu laut/Clip
+const $=id=>document.getElementById(id);let uid=0;
+function tube(){const i=++uid;
+const grid=[];for(let y=47;y<79;y+=1.6)grid.push(`M17.6 ${y.toFixed(1)}h3.6M28.8 ${y.toFixed(1)}h3.6`);
+const holes=[50,58,66,74].map(y=>`<circle cx="15.6" cy="${y}" r=".55"/><circle cx="34.4" cy="${y}" r=".55"/>`).join('');
+return `<svg class="tube" viewBox="0 0 50 124" aria-hidden="true"><defs>
+<radialGradient id="th${i}" cx=".5" cy=".55" r=".5"><stop offset="0" stop-color="#ffb866" stop-opacity=".9"/><stop offset=".35" stop-color="#ff8a2a" stop-opacity=".45"/><stop offset=".7" stop-color="#ff6a10" stop-opacity=".12"/><stop offset="1" stop-color="#ff6a10" stop-opacity="0"/></radialGradient>
+<linearGradient id="gw${i}" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset=".1" stop-color="#fff" stop-opacity=".5"/><stop offset=".17" stop-color="#fff" stop-opacity=".08"/><stop offset=".5" stop-color="#fff" stop-opacity=".02"/><stop offset=".84" stop-color="#fff" stop-opacity=".05"/><stop offset=".9" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity=".06"/></linearGradient>
+<linearGradient id="gt${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e4e6ea"/><stop offset=".25" stop-color="#9da2a9"/><stop offset=".6" stop-color="#3b3f45"/><stop offset="1" stop-color="#2b2e33" stop-opacity="0"/></linearGradient>
+<linearGradient id="gs${i}" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".3" stop-color="#fff" stop-opacity=".55"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<linearGradient id="pl${i}" x1="0" x2="1"><stop offset="0" stop-color="#2e3034"/><stop offset=".45" stop-color="#7a7d82"/><stop offset=".55" stop-color="#5d6065"/><stop offset="1" stop-color="#26282b"/></linearGradient>
+<linearGradient id="rp${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a2a" stop-opacity=".15"/><stop offset=".5" stop-color="#ff3a14"/><stop offset="1" stop-color="#ff5a2a" stop-opacity=".2"/></linearGradient>
+<radialGradient id="fl${i}" cx=".5" cy=".5" r=".5"><stop offset=".45" stop-color="#5a62ff" stop-opacity="0"/><stop offset=".8" stop-color="#8f86ff" stop-opacity=".7"/><stop offset="1" stop-color="#5a62ff" stop-opacity="0"/></radialGradient>
+<linearGradient id="bs${i}" x1="0" x2="1"><stop offset="0" stop-color="#0a0806"/><stop offset=".3" stop-color="#2a221a"/><stop offset=".5" stop-color="#16110c"/><stop offset="1" stop-color="#050403"/></linearGradient>
+<linearGradient id="br${i}" x1="0" x2="1"><stop offset="0" stop-color="#5c4520"/><stop offset=".3" stop-color="#f2d38f"/><stop offset=".55" stop-color="#a7813f"/><stop offset="1" stop-color="#4a3818"/></linearGradient>
+<radialGradient id="sp${i}" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffc27a" stop-opacity=".95"/><stop offset=".5" stop-color="#ff8a2a" stop-opacity=".45"/><stop offset="1" stop-color="#ff6a10" stop-opacity="0"/></radialGradient>
+<clipPath id="gc${i}"><path d="M10 102V36Q10 9 25 7Q40 9 40 36V102Z"/></clipPath></defs>
+<ellipse class="halo bloom" cx="25" cy="64" rx="44" ry="58" fill="url(#th${i})"/>
+<ellipse class="halo" cx="25" cy="62" rx="24" ry="34" fill="url(#th${i})"/>
+<g clip-path="url(#gc${i})">
+ <rect x="10" y="7" width="30" height="95" fill="#120c08" fill-opacity=".5"/>
+ <rect class="warm" x="10" y="20" width="30" height="82" fill="#ff8a2a"/>
+ <path d="M10 7H40V28Q25 33 10 28Z" fill="url(#gt${i})"/>
+ <path d="M20 26q5 3 10 0" fill="none" stroke="#c9ccd1" stroke-width="1.2" opacity=".6"/>
+ <path d="M25 28V39" stroke="#8a8f96" stroke-width=".6"/>
+ <path d="M13 39.5h24l-1 1.6 1 1.6H13l1-1.6z" fill="#e9e2d0" opacity=".55"/>
+ <path d="M13 85.5h24l-1 1.6 1 1.6H13l1-1.6z" fill="#e9e2d0" opacity=".5"/>
+ <path d="M13.2 38V96M36.8 38V96" stroke="#7d8289" stroke-width=".7"/>
+ <rect class="slot sb" x="17" y="45" width="4.8" height="36" rx="2.4" fill="#ff9a3c"/>
+ <rect class="slot sb" x="28.2" y="45" width="4.8" height="36" rx="2.4" fill="#ff9a3c"/>
+ <rect class="slot" x="18.6" y="46" width="1.6" height="34" rx=".8" fill="#ffe2b0"/>
+ <rect class="slot" x="29.8" y="46" width="1.6" height="34" rx=".8" fill="#ffe2b0"/>
+ <path d="${grid.join('')}" stroke="#3a3530" stroke-width=".45" opacity=".85"/>
+ <path d="M17.4 44V82M21.4 44V82M28.6 44V82M32.6 44V82" stroke="#9aa0a6" stroke-width=".35"/>
+ <g><path d="M14 44h3v38h-3zM22 44h3v38h-3z" fill="url(#pl${i})"/><path d="M25 44h3v38h-3zM33 44h3v38h-3z" fill="url(#pl${i})"/>
+  <path d="M14.8 45v36M23.2 45v36M26.8 45v36M35.2 45v36" stroke="#1d1f22" stroke-width=".35"/>
+  <g fill="#0b0b0c">${holes}</g></g>
+ <path class="redp" d="M14 44h3v38h-3zM22 44h3v38h-3zM25 44h3v38h-3zM33 44h3v38h-3z" fill="url(#rp${i})"/>
+ <path d="M16 88.7L18 97M20 88.7L22 97M25 88.7V97M30 88.7L28 97M34 88.7L32 97" stroke="#9aa0a6" stroke-width=".45"/>
+ <path d="M14 102L17 94H33L36 102Z" fill="#e8e0d0" opacity=".14"/>
+ <ellipse class="spill" cx="25" cy="63" rx="15" ry="30" fill="url(#sp${i})"/>
+ <ellipse class="tip" cx="19.4" cy="43.2" rx="2.2" ry="1.5" fill="#ffe7b8"/><ellipse class="tip" cx="30.6" cy="43.2" rx="2.2" ry="1.5" fill="#ffe7b8"/>
+ <ellipse class="tip" cx="19.4" cy="82.6" rx="2.2" ry="1.5" fill="#ffe7b8"/><ellipse class="tip" cx="30.6" cy="82.6" rx="2.2" ry="1.5" fill="#ffe7b8"/>
+ <ellipse class="dome" cx="25" cy="22" rx="12" ry="8" fill="#ff9a3c"/>
+ <ellipse class="core" cx="25" cy="92" rx="7" ry="2.6" fill="#ffb15a"/>
+ <ellipse class="fluor" cx="25" cy="62" rx="16" ry="24" fill="url(#fl${i})"/>
+ <ellipse class="base-glow" cx="25" cy="100" rx="13" ry="4" fill="#ff8a2a" opacity=".4"/>
+ <text x="25" y="35.5" text-anchor="middle" font-family="Inter Tight,Arial,sans-serif" font-size="3.4" font-weight="800" fill="#f3ead6" opacity=".38" letter-spacing=".3">12AX7</text>
+</g>
+<path d="M10 102V36Q10 9 25 7Q40 9 40 36V102Z" fill="url(#gw${i})" stroke="#f6ead2" stroke-opacity=".3" stroke-width=".7"/>
+<path d="M13.5 34Q14 15 22 11" fill="none" stroke="url(#gs${i})" stroke-width="1.4" stroke-linecap="round" opacity=".7"/>
+<path d="M22.6 7.3Q25 2.4 27.4 7.3" fill="#d9dadc" fill-opacity=".55" stroke="#f6ead2" stroke-opacity=".35" stroke-width=".5"/>
+<rect x="8" y="101" width="34" height="5" rx="1.2" fill="url(#br${i})"/>
+<path d="M8.5 103.5H41.5" stroke="#3a2a10" stroke-width=".3" opacity=".6"/>
+<path d="M9 106H41L40 115Q25 117 10 115Z" fill="url(#bs${i})" stroke="#000" stroke-width=".5"/>
+<path d="M12 108.5H38" stroke="#ffffff" stroke-opacity=".06" stroke-width=".8"/>
+<path d="M14 115.5v5.5M19 116v6M25 116.3v6M31 116v6M36 115.5v5.5" stroke="#bfb8aa" stroke-width="1.3" stroke-linecap="round"/>
+<path d="M14 115.5v5.5M19 116v6M25 116.3v6M31 116v6M36 115.5v5.5" stroke="#fff" stroke-opacity=".35" stroke-width=".4" stroke-linecap="round" transform="translate(-.35 0)"/>
+</svg>`;}
+const NAMES=[['sig','Signal',''],['gp','GP-200','gp-only'],['solo','Solo','gp-only'],['hot','Zu laut','']];
+function bank(cls){const d=document.createElement('div');d.className=cls;
+  d.innerHTML=NAMES.map(([k,n,c])=>`<div class="tb ${c}" data-t="${k}">${tube()}<span>${n}</span></div>`).join('');return d;}
+const dh=document.querySelector('.dhead .lamps');let B=[];
+if(dh){const b=bank('tubebank');dh.before(b);B.push(b);}
+const lvTop=document.querySelector('#live .lv-top>div:last-child>div:first-child');
+if(lvTop){const b=bank('lv-tubebank');lvTop.prepend(b);B.push(b);}
+const tubes=k=>B.map(b=>b.querySelector(`[data-t="${k}"]`)).filter(Boolean);
+const prev={};
+function set(k,h,r=0,b=0){const key=[h,r,b].map(v=>Math.round(v*40)/40).join();if(prev[k]===key)return;prev[k]=key;
+  const [hh,rr,bb]=key.split(',').map(Number);
+  tubes(k).forEach(el=>{const s=el.querySelector('.tube').style;s.setProperty('--h',hh);s.setProperty('--r',rr);s.setProperty('--b',bb);
+    el.classList.toggle('hot',hh>.5);el.classList.toggle('over',rr>.15||bb>.3);});}
+let lev=0,blue=0,boot=true,drift=0;
+setInterval(()=>{if(boot)return;const S=window.__lufs;if(!S)return;
+  const meas=$('start').classList.contains('stop'),m=S.mom,sig=isFinite(m)&&m>-60;
+  const tgt=sig?Math.max(0,Math.min(1,(m+40)/28)):0;lev+=(tgt-lev)*(tgt>lev?.4:.15);
+  drift=Math.max(-.03,Math.min(.03,drift+(Math.random()-.5)*.02));
+  set('sig',meas?Math.min(1,.45+lev*.55+drift):.04);
+  const gp=$('ledM').classList.contains('on');
+  set('gp',gp?.88+drift:.04);
+  set('solo',S.solo?1:gp?.12:.04);
+  // Zu laut: Anodenbleche glühen rot, Clip: blaues Leuchten im Glas
+  const dm=$('diff').textContent.match(/^([+-]?\d+),(\d)/),d=dm?parseFloat(dm[1]+'.'+dm[2]):null,tol=+$('tol').value||1;
+  const over=d!=null&&sig?Math.max(0,Math.min(1,(d-tol)/4)):0;
+  if($('ledP').classList.contains('clip'))blue=1;else blue*=.75;
+  set('hot',meas?Math.min(1,.4+over*.6+drift):.04,over,blue<.03?0:blue);
+},110);
+// Einschalt-Sequenz: Röhren heizen auf, LEDs laufen, Nadel schlägt aus
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches||document.documentElement.classList.contains('lite');
+if(reduce)boot=false;
+else{document.documentElement.classList.add('boot');const t0=performance.now();
+  const leds=[...document.querySelectorAll('.disp .leds i')],needle=$('vuNeedle');
+  const step=ts=>{const t=(ts-t0)/1000;
+    const h=Math.min(1,t/2)*.7*(Math.random()<.1?.6:1);['sig','gp','solo','hot'].forEach((k,i)=>set(k,t<2.4?Math.max(0,h-i*.05):.04));
+    if(leds.length){const p=Math.max(0,Math.min(1,(t-.3)/.8)),idx=Math.round(p*(leds.length-1));
+      leds.forEach((el,i)=>{el.classList.toggle('on',t<1.25&&i<idx);el.classList.toggle('tip',t<1.25&&i===idx);});}
+    if(needle){const p=Math.max(0,Math.min(1,(t-.4)/1.3)),a=-54+Math.sin(p*Math.PI)*104;needle.setAttribute('transform','rotate('+a.toFixed(2)+' 170 232)');}
+    if(t<2.5)requestAnimationFrame(step);
+    else{leds.forEach(el=>el.classList.remove('on','tip'));if(needle)needle.setAttribute('transform','rotate(-54 170 232)');
+      document.documentElement.classList.remove('boot');boot=false;}};
+  requestAnimationFrame(step);}
+}
+</script>
+<style id="amp2">
+/* ===== Farbabstimmung: Blau raus aus der Bedienung (Blau bleibt nur für „zu leise“) ===== */
+:focus-visible{outline-color:#d9b66c}
+input:focus,select:focus{border-color:#b8924f;box-shadow:0 0 0 3px #d9b66c33,0 2px 6px #0008 inset}
+button{background:linear-gradient(180deg,#2c241a,#1a150f);border-color:#3f3222;color:#f1e4c6;box-shadow:0 1px 0 #fff3d114 inset,0 4px 10px -4px #000}
+button.pri,.lv-fix{background:linear-gradient(180deg,#f4d58f,#c59a4c 55%,#a27a36);border-color:#ffe6a8;color:#1d1408;text-shadow:0 1px 0 #ffffff55;box-shadow:0 10px 30px -12px #e0b56acc,0 1px 0 #ffffff80 inset}
+.lv-fix:hover:not(:disabled){background:linear-gradient(180deg,#ffe2a2,#d4aa5a);border-color:#fff0c8}
+button.go{background:linear-gradient(180deg,#f4d58f,#c59a4c 55%,#a27a36);border-color:#ffe6a8;color:#1d1408;text-shadow:0 1px 0 #ffffff55;box-shadow:0 0 0 1px #0006,0 12px 30px -12px #e0b56acc,0 1px 0 #ffffff80 inset}
+.btns .tp{background:linear-gradient(180deg,#3a3024,#211a12 55%,#19140e);border-color:#0a0806;box-shadow:0 1px 0 #fff3d126 inset,0 -2px 0 #0006 inset,0 6px 12px -6px #000,0 0 0 1px #3f3222}
+.pick button.sel{border-color:#d9b66c;background:linear-gradient(180deg,#3b2f1b,#21190f);box-shadow:0 0 0 1px #d9b66c55,0 0 24px -8px #ffb34a}
+.pick button.sel small{color:#f0d79c}
+.card h2::before{background:linear-gradient(180deg,#f2d38f,#9a7434);box-shadow:0 0 10px #ffb34a77}
+.phase.meas{background:linear-gradient(90deg,#3a2a12,#16110b);border-color:#d9b66c88;color:#ffe9bd}.phase.meas .pd{background:#ffb34a;box-shadow:0 0 12px #ffb34a}
+.prog i{background:linear-gradient(90deg,#b8924f,#ffcf7a);box-shadow:0 0 14px #ffb34aaa}
+.ipadbar{border-color:#6e5428;background:linear-gradient(90deg,#d9b66c22,#ff9a3c10)}
+.sl.run,.mbox{background:linear-gradient(180deg,#17130ef2,#0d0b09f2) padding-box,linear-gradient(135deg,#d9b66c,#2a2117 40%,#2a2117 60%,#d9b66c) border-box}
+tbody tr:hover{background:linear-gradient(90deg,#d9b66c14,transparent)}
+.knob{filter:drop-shadow(0 0 16px #ffb34a33)}
+#knArc stop:nth-child(1){stop-color:#8f6c2e}#knArc stop:nth-child(2){stop-color:#ffd88a}
+.l-midi{--lc:#ffb34a}
+:root{--ink:#f6efe2}
+
+/* ===== Status in Amp-Schreibschrift (cremeweiß mit Goldkante) ===== */
+.state,.lv-state{animation:none!important;font-family:"Yellowtail","Brush Script MT","Segoe Script",cursive;font-weight:400;letter-spacing:.01em;
+  color:#fbf1dc!important;-webkit-text-stroke:1.2px #c9a35a;paint-order:stroke fill;
+  text-shadow:0 2px 0 #3a2a10,0 0 26px color-mix(in srgb,var(--state) 75%,transparent),0 0 60px color-mix(in srgb,var(--state) 45%,transparent)}
+.state{font-size:clamp(40px,3.6vw,64px);line-height:1.05;padding-bottom:.08em}
+.lv-state{font-size:clamp(44px,8vw,120px);line-height:1.05}
+.disp:not(.red):not(.green):not(.blue) .state,#live:not(.red):not(.green):not(.blue) .lv-state{color:#cbbd9f!important;-webkit-text-stroke-color:#6e5428}
+
+/* ===== Schmucklampe (Jewel) statt Punkt ===== */
+.state::before{width:22px;height:22px;border-radius:50%;flex:none;align-self:center;
+  background:conic-gradient(from 20deg,#ffffff55,#0000 12%,#ffffff22 25%,#0000 37%,#ffffff44 50%,#0000 62%,#ffffff22 75%,#0000 87%,#ffffff55),
+             radial-gradient(circle at 38% 32%,#fff6e8,color-mix(in srgb,var(--state) 85%,#fff) 30%,var(--state) 55%,color-mix(in srgb,var(--state) 45%,#000) 100%);
+  box-shadow:0 0 0 2px #1a140c,0 0 0 4px #c9a35a,0 0 0 5px #000,0 0 22px var(--state),0 0 44px -6px var(--state)}
+.disp:not(.red):not(.green):not(.blue) .state::before{background:conic-gradient(from 20deg,#ffffff30,#0000 12%,#ffffff14 25%,#0000 37%,#ffffff28 50%,#0000 62%,#ffffff14 75%,#0000 87%,#ffffff30),radial-gradient(circle at 38% 32%,#b96a5a,#5a1410 55%,#200605);box-shadow:0 0 0 2px #1a140c,0 0 0 4px #8f7140,0 0 0 5px #000}
+
+/* ===== Beleuchtete rote Wippschalter ===== */
+.check input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;width:36px;height:22px;min-height:0;margin:0;border-radius:4px;cursor:pointer;position:relative;
+  border:2px solid #050403;outline:1px solid #3a2f20;outline-offset:0;
+  background:linear-gradient(90deg,#3a0c08 0 50%,#6a1a12 50% 54%,#5a130c 54% 100%),#2a0705;
+  box-shadow:inset 0 2px 3px #ffffff18,inset -6px 0 8px #00000080,0 2px 4px #000;transition:background .15s,box-shadow .2s}
+.check input[type=checkbox]::after{content:"";position:absolute;left:24%;top:30%;width:2px;height:40%;border-radius:1px;background:#ffffff40}
+.check input[type=checkbox]:checked{
+  background:linear-gradient(90deg,#ff9a7a 0 6%,#ff4a2a 6% 46%,#b8180c 46% 52%,#e0281a 52% 100%);
+  box-shadow:inset 0 1px 2px #fff8,inset 6px 0 10px #ffd0b060,0 0 14px #ff3a1a,0 0 30px -4px #ff3a1a,0 2px 4px #000}
+.check input[type=checkbox]:checked::after{left:auto;right:22%;background:#fff6}
+.check input[type=checkbox]:disabled{opacity:.45}
+.cockpit>.col{padding:7px;margin:-7px}
+/* ---- Prüfrunde: Layout-Korrekturen ---- */
+.col>:not(.disp):not(.tcard){flex-shrink:0}
+@media(max-width:1640px) and (max-height:820px){
+  .cockpit{grid-template-rows:minmax(0,1fr) minmax(0,.38fr)}
+  .dhead .tubebank .tube{width:24px;height:58px}.dhead .tubebank{gap:9px}.tb{gap:3px}.tb span{font-size:8.5px}
+  .state{font-size:clamp(32px,3vw,46px)}}
+@media(max-width:1640px) and (max-height:760px){.cockpit{grid-template-rows:minmax(0,1fr) minmax(0,.3fr)}}
+.pick button{position:relative;padding-right:40px}
+.pick .cnt{position:absolute;top:7px;right:8px;font:700 11.5px/1 "JetBrains Mono",monospace;font-style:normal;color:#f0d79c;background:#0008;border:1px solid #5c4823;border-radius:999px;padding:3px 7px}
+.pick button.sel .cnt{color:#1d1408;background:linear-gradient(180deg,#f4d58f,#b8924f);border-color:#ffe6a8}
+.pick button small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.lv-sub{display:block;font-size:clamp(11px,1.4vw,14px);color:var(--mute);margin-top:1px;white-space:nowrap}
+.lv-sub:empty{display:none}
+.tick{background:#0a0806}
+.tick input:checked{background:linear-gradient(180deg,#f4d58f,#b8924f);border-color:#ffe6a8;box-shadow:0 0 14px -2px #ffb34a}
+.tick input:checked::after{border-color:#1d1408}
+.tick:has(input:checked){border-color:#d9b66c77;background:#1a140b}
+/* Status-Schrift in Statusfarbe – auf der Bühne auf einen Blick lesbar */
+.disp.red .state,.disp.green .state,.disp.blue .state,#live.red .lv-state,#live.green .lv-state,#live.blue .lv-state{color:color-mix(in srgb,var(--state) 82%,#fff)!important;-webkit-text-stroke:1px #fff3d1aa}
+@media(pointer:coarse){
+  #songBtn,.song button{min-height:44px}
+  details>summary{min-height:44px;box-sizing:border-box}
+  .check{min-height:44px}
+  .check input[type=checkbox]{width:42px;height:26px}
+  button.mini{min-height:40px}}
+
+/* Röhren: kräftigeres Glühen */
+.tube .halo{opacity:calc(var(--h) * 1.15)}
+.tube .bloom{opacity:calc(var(--h) * .95)!important}
+.tube .warm{opacity:calc(var(--h) * .3)}
+.tube .slot{opacity:calc(.05 + var(--h) * 1)}
+.tube .sb{opacity:calc(var(--h) * .9)!important;filter:blur(1.6px)}
+.tube .spill{opacity:calc(var(--h) * .75);transition:opacity .35s}
+.tube .tip{opacity:calc(var(--h) * 1);transition:opacity .35s;filter:blur(.5px)}
+.tube .dome{opacity:calc(var(--h) * .35);transition:opacity .35s;filter:blur(2px)}
+.tube .base-glow{opacity:calc(var(--h) * .9)}
+.tube .core{opacity:calc(.1 + var(--h) * 1)}
+.tb.hot span{color:#ffe2ad;text-shadow:0 0 10px #ff9a3c99,0 1px 0 #000}
+
+.stp i{background:linear-gradient(180deg,#f4d58f,#b8924f);color:#1d1408;box-shadow:0 0 12px #ffb34a66}
+.stp{color:#efe4cc}
+</style>
+</body>
+</html>
